@@ -94,6 +94,7 @@ import { classerMagasinsComparables, ETAT_INSUFFISANT as CLASSEMENT_INSUFFISANT 
 import EcranEconomies from "./components/v2/EcranEconomies";
 import ChoixScan from "./components/v2/ChoixScan";
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
+import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAutoTapee";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
 // relecture avant d'appliquer, garde-fou de mots communs sur le texte BRUT.
 import { construireRecapitulatif } from "./lib/coherenceAssociation";
@@ -5471,7 +5472,7 @@ function EditItemSheet({ item, onClose, onSave }) {
 }
 
 // ── LIST TAB ──────────────────────────────────────────────────────────────────
-function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites, saveFavorites, onSetMarquePref, itemsReportes = [], onReactiverReporte, onSupprimerReporte, liaisonsProposees = {}, onRelier, onDicter = null, onOuvrirFavoris = null, variantesHabituelles = null }) {
+function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites, saveFavorites, onSetMarquePref, itemsReportes = [], onReactiverReporte, onSupprimerReporte, liaisonsProposees = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onOuvrirFavoris = null, variantesHabituelles = null }) {
   const [showFavModal, setShowFavModal] = useState(false);
   const [editItem,     setEditItem]     = useState(null);
   // Chantier 224 — rayon de chaque produit de la liste, pour le dessin de
@@ -5546,7 +5547,7 @@ function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites
         onComparer={() => setTab("compare")}
         onReactiverReporte={onReactiverReporte} onSupprimerReporte={onSupprimerReporte}
         onAjouter={()=>setTab("catalog")} onFavoris={()=>setShowFavModal(true)} onDicter={onDicter}
-        propositions={liaisonsProposees} onRelier={onRelier}
+        propositions={liaisonsProposees} onRelier={onRelier} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={onAnnulerLiaison}
         encartAAcheter={<CarteMemePrixMeilleureNote items={items} onRemplacer={updateItem} />}
       />
 
@@ -11917,8 +11918,9 @@ export default function App() {
   // 8.6 ») : en le reliant, la ligne garde cette marque (un format s'il n'y en
   // a qu'un, sinon « cette marque, tous formats »), comme au micro. Recherche
   // bornée à 3 s ; sinon, ou si rien ne s'impose, on relie comme avant.
-  const relierArticle = async (item, proposition) => {
-    retenirChoix(item.product, proposition);
+  const relierArticle = async (item, proposition, { retenir = true } = {}) => {
+    // Chantier 231 — une liaison faite toute seule n'est pas un choix : pas de carnet.
+    if (retenir) retenirChoix(item.product, proposition);
     const base = { id: item.id, product: proposition.produit_nom, qty: item.qty, produit_id: proposition.produit_id, variante_produit_id: null };
     const dit = (item.product || '').trim();
     const trouvee = dit && normName(dit) !== normName(proposition.produit_nom)
@@ -11929,6 +11931,28 @@ export default function App() {
     return updateItem(trouvee.variante
       ? { ...base, ...fiche, variante_produit_id: trouvee.variante.id }
       : { ...base, ...fiche, marque_id: trouvee.marque_id });
+  };
+
+  // Chantier 231 — mot tapé = nom exact d'UNE seule fiche : relié tout seul
+  // (comme au micro), visible sur la ligne avec « Annuler ». Une ligne n'est
+  // tentée qu'une fois ; un mot annulé n'est plus jamais relié seul.
+  const liaisonsAutoTentees = useRef(new Set());
+  const [reliesTousSeuls, setReliesTousSeuls] = useState({}); // id de ligne -> texte tapé
+  useEffect(() => {
+    const aRelier = liaisonsAutomatiques(items, liaisonsProposees, liaisonsAutoTentees.current, lireRefus());
+    aRelier.forEach(async ({ item, proposition }) => {
+      liaisonsAutoTentees.current.add(item.id);
+      const ok = await relierArticle(item, proposition, { retenir: false });
+      if (ok === true) setReliesTousSeuls(prev => ({ ...prev, [item.id]: item.product }));
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, liaisonsProposees]);
+  const annulerLiaisonAuto = async (item) => {
+    const texte = reliesTousSeuls[item.id];
+    if (!texte) return;
+    ajouterRefus(texte);
+    setReliesTousSeuls(prev => { const n = { ...prev }; delete n[item.id]; return n; });
+    await updateItem({ id: item.id, product: texte, qty: item.qty, produit_id: null, variante_produit_id: null, format: '' });
   };
 
   const handleLogout = async () => { await supabase.auth.signOut(); };
@@ -12050,7 +12074,7 @@ export default function App() {
               progression={calculerProgression(sessionCoursesActive.articles)} magasin={sessionCoursesActive.magasin?.nom ?? null}/>
           )}
           {loaded && tab==="courses" && sessionCoursesAccessible && sessionCoursesActive && <CoursesTab session={sessionCoursesActive} onChangerEtat={changerEtatArticleSession} onAjouterNote={ajouterNoteCourses} onSupprimerNote={supprimerNoteCourses} onRemplacer={remplacerArticleCourses} onAnnulerRemplacement={annulerRemplacementCourses} onChangerVariante={changerVarianteArticleCourses} onTerminer={demanderTerminerCourses} onPasserEnCaisse={()=>setCaisseCourses(true)} syncEchec={syncCoursesEchec}/>}
-          {loaded && tab==="list"      && <ListTab variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
+          {loaded && tab==="list"      && <ListTab variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
           {loaded && tab==="catalog"   && <CatalogTab   focusRecherche={modeCatalogue==="recherche"} items={items} onAdd={addItem} onUpdate={updateItem} onRemove={removeItem} setTab={setTab} onDicter={accesAvance ? ()=>setTab("micro") : null}/>}
           {/* Chantier 160 — des courses en cours : on peut y revenir d'ici. */}
           {loaded && tab==="compare" && sessionCoursesAccessible && sessionCoursesActive && (

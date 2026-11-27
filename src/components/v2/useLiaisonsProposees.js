@@ -5,9 +5,10 @@
 // comparateur ne lui trouve aucun prix : c'est ce qui a donné « Aucun prix
 // enregistré pour Coca-Cola, fromage râpé, knacky » le 09/11 alors que ces
 // produits ont des prix. Ce hook cherche, pour chacun, jusqu'à 3 fiches qui
-// ressemblent. Il ne modifie RIEN : relier reste un geste de l'utilisateur.
+// ressemblent. Il ne modifie RIEN lui-même ; depuis le chantier 231, « Ma liste »
+// relie toute seule une proposition marquée `exacte` (voir lib/liaisonAutoTapee).
 import { useEffect, useRef, useState } from 'react';
-import { proposerLiaison, motsUtiles } from '../../lib/liaisonAutoListe';
+import { proposerLiaison, motsUtiles, LIAISON_RELIE } from '../../lib/liaisonAutoListe';
 
 // Produits de la liste qui ne sont reliés à aucune fiche.
 export function produitsNonRelies(items) {
@@ -39,7 +40,9 @@ export function useLiaisonsProposees(items, chercher, achats = {}, memoire = {})
       demandes.current.add(cle);
       const decision = await proposerLiaison(texte, chercher, { achats, memoire });
       const propositions = decision.produit ? [decision.produit] : decision.suggestions;
-      if (monte.current) setParTexte(prev => ({ ...prev, [cle]: propositions.map(p => ({ produit_id: p.produit_id, produit_nom: p.produit_nom, dejaAchete: !!p.dejaAchete, memorise: !!p.memorise })) }));
+      if (monte.current) setParTexte(prev => ({ ...prev, [cle]: propositions.map(p => ({ produit_id: p.produit_id, produit_nom: p.produit_nom, dejaAchete: !!p.dejaAchete, memorise: !!p.memorise,
+        // Chantier 231 — nom exact d'une seule fiche : « Ma liste » la relie toute seule.
+        exacte: decision.issue === LIAISON_RELIE })) }));
     });
   // (le carnet n'est pas une dépendance : un choix fait à l'instant ne doit pas relancer les recherches)
   // eslint-disable-next-line react-hooks/exhaustive-deps

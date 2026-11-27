@@ -26,7 +26,7 @@ function BoutonRond({ onClick, label, children, fond = T.fond, couleur = T.texte
   );
 }
 
-function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier }) {
+function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier, reliTouteSeule = false, onAnnulerLiaison = null }) {
   const pref = item.marque_pref === 'mdd' ? 'mdd' : 'nationale';
   const sousTitre = [item.formatDisplay ?? item.format, item.qty > 1 ? `× ${item.qty}` : null].filter(Boolean).join(' · ');
   return (
@@ -49,6 +49,15 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
       {!fait && onModifier && <BoutonRond onClick={onModifier} label={`Modifier ${item.product}`}><IconeCrayon width={16} height={16} /></BoutonRond>}
       <BoutonRond onClick={onSupprimer} label={`Retirer ${item.product}`} fond="transparent" couleur={T.texteLeger}><IconeCroix width={16} height={16} /></BoutonRond>
     </div>
+        {/* Chantier 231 — mot tapé relié tout seul à sa fiche : on le dit, et on peut annuler. */}
+        {!fait && reliTouteSeule && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6, marginLeft: vignette ? 84 : 36 }}>
+            <span style={{ fontFamily: T.police, fontWeight: 800, fontSize: 11.5, color: T.vert }}>✓ Relié tout seul au catalogue</span>
+            {onAnnulerLiaison && (
+              <button onClick={onAnnulerLiaison} style={{ border: 'none', background: 'transparent', color: T.bleu, padding: '2px 4px', fontFamily: T.police, fontWeight: 800, fontSize: 11.5, cursor: 'pointer', textDecoration: 'underline' }}>Annuler</button>
+            )}
+          </div>
+        )}
         {/* Chantier 126 — produit écrit en texte libre : fiches proposées. */}
         {!fait && propositions?.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 8, marginLeft: vignette ? 84 : 36 }}>
@@ -79,7 +88,7 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
 export default function ListeCourses({
   items = [], itemsReportes = [], nbFavoris = 0, vignette = null,
   onCocher, onModifier, onSupprimer, onMarque, onReactiverReporte, onSupprimerReporte,
-  onAjouter, onFavoris, propositions = {}, onRelier, onDicter = null, onRetirerPris = null, onComparer = null,
+  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null,
   encartAAcheter = null,
 }) {
   // Chantier 184 — « Retirer les articles pris » en deux appuis (le second
@@ -154,7 +163,8 @@ export default function ListeCourses({
           {aAcheter.map((item, i) => (
             <Ligne key={item.id} item={item} fait={false} dernier={i === aAcheter.length - 1} vignette={vignette}
               onCocher={() => onCocher(item.id)} onModifier={() => onModifier(item)} onSupprimer={() => onSupprimer(item.id)} onMarque={onMarque}
-              propositions={propositions[item.id]} onRelier={onRelier} />
+              propositions={propositions[item.id]} onRelier={onRelier}
+              reliTouteSeule={!!reliesTousSeuls[item.id]} onAnnulerLiaison={onAnnulerLiaison ? () => onAnnulerLiaison(item) : null} />
           ))}
         </Section>
       )}
