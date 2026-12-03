@@ -109,7 +109,7 @@ import BlocCandidatsTicket from "./components/BlocCandidatsTicket";
 import { CLES_TESTEURS, estTesteurDeConfiance } from "./lib/accesTesteurs";
 import { compterAchats } from "./lib/habitudesAchat";
 import { lireMemoire, choixARetenir } from "./lib/memoireListe";
-import { choisirVarianteDite, compterAchatsVariantes, memeMarque } from "./lib/marqueDite";
+import { choisirVarianteDite, compterAchatsVariantes, memeMarque, offreDeLaMarqueChoisie } from "./lib/marqueDite";
 import { construireCarteSuggestion, compterAConfirmerParJour, jourArchive } from "./lib/suggestionsRattachement";
 import CarteSuggestion from "./components/CarteSuggestion";
 // Chantier 112 — un ticket scanné produit TOUJOURS une archive : on ne
@@ -6371,7 +6371,8 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
           const mp = marquePrefDe(c.item); // préférence de CET article
           return {
             ...c,
-            correspondances: (c.correspondances || []).filter(pr => offreAutorisee(pr, mp) && dansZoneAvecCoords(pr) && bonneCategorie(pr.magasin_id)),
+            // Chantier 233 — format choisi avec une marque : cette marque seulement.
+            correspondances: (c.correspondances || []).filter(pr => offreAutorisee(pr, mp) && offreDeLaMarqueChoisie(c.item, pr) && dansZoneAvecCoords(pr) && bonneCategorie(pr.magasin_id)),
           };
         });
         const regroupement = regrouperParMagasin(correspondancesFiltrees);

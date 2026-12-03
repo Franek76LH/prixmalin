@@ -98,3 +98,18 @@ export function memeMarque(a, b) {
   const x = aplati(a);
   return x.length > 0 && x === aplati(b);
 }
+
+// Chantier 233 — format précis choisi avec une marque (« Pepsi zéro 1,5 L ») :
+// seules les offres de CETTE marque concourent. Avant, un « Cola zéro 1,5 L »
+// sans marque à 0,49 € passait pour le Pepsi chez Leclerc (03/12). Un format
+// choisi sans marque garde l'ancienne règle (toutes marques du même format).
+export function marqueDuFormatChoisi(item) {
+  const m = item?.variante?.marques;
+  const nom = Array.isArray(m) ? m[0]?.nom : m?.nom;
+  return item?.variante_produit_id && typeof nom === 'string' && aplati(nom).length > 0 ? nom : null;
+}
+
+export function offreDeLaMarqueChoisie(item, prix) {
+  const marque = marqueDuFormatChoisi(item);
+  return !marque || memeMarque(prix?.nom_marque, marque);
+}

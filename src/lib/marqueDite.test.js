@@ -96,3 +96,22 @@ describe('chantier 204 — même marque', () => {
     expect(memeMarque('', '')).toBe(false);
   });
 });
+
+import { offreDeLaMarqueChoisie, marqueDuFormatChoisi } from './marqueDite';
+
+describe('offreDeLaMarqueChoisie (chantier 233)', () => {
+  const pepsi = { variante_produit_id: 'v1', variante: { quantite_nette: 1.5, unite_quantite: 'l', marques: { nom: 'Pepsi', est_mdd: false } } };
+  it('format choisi avec une marque : seulement cette marque', () => {
+    expect(marqueDuFormatChoisi(pepsi)).toBe('Pepsi');
+    expect(offreDeLaMarqueChoisie(pepsi, { nom_marque: 'Pepsi' })).toBe(true);
+    expect(offreDeLaMarqueChoisie(pepsi, { nom_marque: 'PEPSI' })).toBe(true);
+    expect(offreDeLaMarqueChoisie(pepsi, { nom_marque: null })).toBe(false);
+    expect(offreDeLaMarqueChoisie(pepsi, { nom_marque: 'U' })).toBe(false);
+  });
+  it('format choisi sans marque, ou pas de format : règle inchangée', () => {
+    const sansMarque = { variante_produit_id: 'v2', variante: { quantite_nette: 1.5, unite_quantite: 'l', marques: null } };
+    expect(offreDeLaMarqueChoisie(sansMarque, { nom_marque: 'U' })).toBe(true);
+    expect(offreDeLaMarqueChoisie({ variante_produit_id: null, variante: null }, { nom_marque: 'U' })).toBe(true);
+    expect(offreDeLaMarqueChoisie({ variante_produit_id: 'v3', variante: { marques: [{ nom: 'Pepsi' }] } }, { nom_marque: 'Coca-Cola' })).toBe(false);
+  });
+});
