@@ -2,8 +2,8 @@
 // courses structurée. UN SEUL appel IA fait transcription + extraction
 // (quantités, corrections orales, négations), même clé OPENROUTER_API_KEY que
 // scan-ticket. L'audio n'est JAMAIS stocké : il transite, il est transcrit,
-// la réponse ne contient que du texte. Modèle audio (Claude ne prend pas
-// l'audio en entrée) : google/gemini-2.5-flash via OpenRouter.
+// la réponse ne contient que du texte. Modèles audio (Claude ne prend pas
+// l'audio en entrée) : voir MODELES_AUDIO, via OpenRouter.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -19,6 +19,9 @@ const FORMATS_AUTORISES = new Set(["m4a", "aac", "mp3", "wav", "ogg", "flac", "w
 // ~12 Mo de base64 (≈ 9 Mo d'audio réel) : très au-dessus d'une prise de
 // 3 minutes en AAC (~1,5 Mo), garde-fou contre un payload aberrant.
 const TAILLE_MAX_BASE64 = 12_000_000;
+
+// Chantier 232 — modèles audio (texte en sortie), du préféré au secours.
+const MODELES_AUDIO = ["google/gemini-3.8-flash", "google/gemini-3.7-flash", "google/gemini-3.5-flash-lite"];
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -92,7 +95,10 @@ RÈGLES D'EXTRACTION :
         "Authorization": `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
+        // Chantier 232 — gemini-2.5-flash retiré d'OpenRouter (03/12) : modèle
+        // principal + secours, OpenRouter passe au suivant si l'un ne répond plus.
+        model: MODELES_AUDIO[0],
+        models: MODELES_AUDIO,
         max_tokens: 8000,
         messages: [{
           role: "user",
@@ -110,6 +116,8 @@ RÈGLES D'EXTRACTION :
       throw new Error(data?.error?.message || `Erreur HTTP ${response.status}`);
     }
 
+    // Journal : le modèle qui a répondu, jamais ce qui a été dit.
+    console.log("[transcrire-liste-vocale] ok", JSON.stringify({ modele: data?.model ?? null }));
     const text = data.choices?.[0]?.message?.content || "";
     const clean = text.replace(/```json|```/g, "").trim();
     if (!clean) throw new Error("Réponse vide du modèle");
