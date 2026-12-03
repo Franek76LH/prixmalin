@@ -28,7 +28,17 @@ import {
 
 export type ProduitRef = { nom: string; categorie: string };
 
-export const MODELE = "anthropic/claude-sonnet-4-5";
+// Chantier 237 (03/12) — panne : pour notre clé, OpenRouter ne sert plus
+// claude-sonnet-4.5 que chez Amazon, écarté par FOURNISSEUR (404 « No
+// endpoints found »). OpenRouter essaie donc ces modèles DANS L'ORDRE, chacun
+// chez l'hébergeur Anthropic seulement (FOURNISSEUR inchangé) : le premier qui
+// répond lit le ticket. Consignes identiques pour les trois.
+export const MODELES_LECTURE = [
+  "anthropic/claude-sonnet-4.6",
+  "anthropic/claude-sonnet-4.5",
+  "anthropic/claude-haiku-4.5",
+];
+export const MODELE = MODELES_LECTURE[0];
 
 // Routage OpenRouter : uniquement l'hébergeur Anthropic. allow_fallbacks:false
 // = si Anthropic est indisponible, l'appel ÉCHOUE (l'app affiche alors son
@@ -252,6 +262,8 @@ export function infosImages(images: string[]): Array<{ ko: number; largeur: numb
 export function construireCorpsOpenRouter({ images, isMulti, refProducts = [], consignesImport = false }: { images: string[]; isMulti: boolean; refProducts?: ProduitRef[]; consignesImport?: boolean }) {
   return {
     model: MODELE,
+    // Chantier 237 — modèles de secours, dans l'ordre (voir MODELES_LECTURE).
+    models: MODELES_LECTURE,
     // Correctif anti-invention — un seul hébergeur, sans repli (voir FOURNISSEUR).
     provider: FOURNISSEUR,
     max_tokens: 16000,

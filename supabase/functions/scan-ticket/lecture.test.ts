@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  construirePromptTicket, construireCorpsOpenRouter, CONSIGNES_ANTI_INVENTION, CONSIGNE_MOT_ENTIER, FOURNISSEUR, MODELE,
+  construirePromptTicket, construireCorpsOpenRouter, CONSIGNES_ANTI_INVENTION, CONSIGNE_MOT_ENTIER, FOURNISSEUR, MODELE, MODELES_LECTURE,
   dimensionsJpeg, infosImages, lireImagesRequete, lireTicket,
   CONSIGNE_REMISE_DE_LIGNE, CONSIGNE_LIBELLE_REMISE_IMPORT, normaliserRemisesDeLigne, VERSION_LECTURE, CONSIGNE_ARTICLES_AVEC_REMISE,
 } from './lecture.ts';
@@ -21,12 +21,14 @@ const reponseOpenRouter = (contenu: unknown, extra = {}) => ({
 });
 
 describe('hébergeur imposé', () => {
-  it('Anthropic seul, sans repli, même modèle et même temperature 0 que la v13', () => {
+  it('Anthropic seul, sans repli, même temperature 0 que la v13 ; modèles de secours dans l\'ordre (chantier 237)', () => {
     const corps = construireCorpsOpenRouter({ images: ['AAAA'], isMulti: false });
     expect(corps.provider).toEqual({ order: ['anthropic'], allow_fallbacks: false });
     expect(corps.provider).toBe(FOURNISSEUR);
-    expect(corps.model).toBe('anthropic/claude-sonnet-4-5');
-    expect(MODELE).toBe('anthropic/claude-sonnet-4-5');
+    expect(MODELES_LECTURE).toEqual(['anthropic/claude-sonnet-4.6', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-haiku-4.5']);
+    expect(corps.models).toEqual(MODELES_LECTURE);
+    expect(corps.model).toBe('anthropic/claude-sonnet-4.6');
+    expect(MODELE).toBe(MODELES_LECTURE[0]);
     expect(corps.temperature).toBe(0);
     expect(corps.max_tokens).toBe(16000);
   });
@@ -254,7 +256,8 @@ describe('verifierOrientation — deux questions en ordres opposés', () => {
     expect(sens).toEqual({ orientation: { rotation: 180, certain: true } });
     const fetchLecture = vi.fn().mockResolvedValue(reponseOpenRouter({ store: 'A', products: [] }));
     expect(await traiterRequeteScan({ corps: { imageBase64: 'x' }, apiKey: 'k', fetchFn: fetchLecture, journal: journal() })).toEqual({ store: 'A', products: [] });
-    expect(JSON.parse(fetchLecture.mock.calls[0][1].body).model).toBe('anthropic/claude-sonnet-4-5');
+    expect(JSON.parse(fetchLecture.mock.calls[0][1].body).model).toBe('anthropic/claude-sonnet-4.6');
+    expect(JSON.parse(fetchLecture.mock.calls[0][1].body).models).toEqual(MODELES_LECTURE);
   });
 });
 
@@ -276,6 +279,11 @@ describe('import de ticket (chantier 120) — sans effet sur le scan photo', () 
     const texte = corps.messages[0].content.at(-1).text as string;
     expect(texte.split(CONSIGNE_REMISE_DE_LIGNE)).toHaveLength(2);
     corps.messages[0].content.at(-1).text = texte.replace(CONSIGNE_REMISE_DE_LIGNE, '').replace(CONSIGNE_ARTICLES_AVEC_REMISE, '').replace(CONSIGNE_MOT_ENTIER, '');
+    // Chantier 237 — seuls le nom du modèle et la liste des modèles de secours
+    // changent : en les remettant comme avant, le corps est identique à l'octet.
+    expect(corps.models).toEqual(MODELES_LECTURE);
+    delete corps.models;
+    corps.model = 'anthropic/claude-sonnet-4-5';
     expect(empreinte(JSON.stringify(corps))).toBe('5fb3c662d1a4ff1cafdf737384f835db6742eff9fb61fa1135bad72af0cf1bf6');
   });
 
