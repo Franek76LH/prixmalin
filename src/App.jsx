@@ -121,7 +121,7 @@ import AValiderSheet from "./components/dev/AValiderSheet";
 import ValidationScanSheet from "./components/admin/ValidationScanSheet";
 import AVerifierScansSheet from "./components/AVerifierScansSheet";
 import { devinerCategorieMagasin as devinerCategorieMagasinCore } from "./lib/categorieMagasin";
-import { autreCategorie as categorieOpposee, doitBasculer, phraseBascule, libelleBoutonAutre } from "./lib/basculeCategorie";
+import { autreCategorie as categorieOpposee, doitBasculer, phraseBascule, libelleBoutonAutre, TOUTES, CATEGORIE_PAR_DEFAUT, estDansCategorie } from "./lib/basculeCategorie";
 import { nbAvisAttendus } from "./lib/verificationCommunaute";
 // Chantier 106 Lot A — module de contribution aux codes-barres : parcours
 // utilisateur depuis l'accueil, et file de validation côté François.
@@ -6147,7 +6147,7 @@ function cleCoords(lat, lng) {
   return `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
 }
 
-function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, searchRadius, setSearchRadius, userPos, setUserPos, zoneLabel, setZoneLabel, zonePrete = true, userId, isAdmin, modeCoreActif, coreActifGlobal, categorieMagasin = 'grande_surface', setCategorieMagasin, categorieAuto = false, sessionCoursesAccessible = false, liaisonsProposees = {}, onRelier }) {
+function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, searchRadius, setSearchRadius, userPos, setUserPos, zoneLabel, setZoneLabel, zonePrete = true, userId, isAdmin, modeCoreActif, coreActifGlobal, categorieMagasin = CATEGORIE_PAR_DEFAUT, setCategorieMagasin, categorieAuto = false, sessionCoursesAccessible = false, liaisonsProposees = {}, onRelier }) {
   const F = "'Nunito',sans-serif";
 
   // Chantier géoloc comparateur — sélecteur de zone (point de référence).
@@ -6361,7 +6361,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
         const calculerPour = (categorieVisee) => {
         const bonneCategorie = (magId) => {
           if (categorieParMagasin.size === 0) return true;
-          return (categorieParMagasin.get(magId) || 'grande_surface') === categorieVisee;
+          return estDansCategorie(categorieParMagasin.get(magId), categorieVisee);
         };
 
         const correspondancesFraiches = faireCorrespondrePrix(cibles, prixBruts, { userPos, searchRadius, staleCutoffISO: cutoffISO });
@@ -6440,7 +6440,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
         // touché au bouton) et elle ne donne aucun prix : si l'autre catégorie
         // en donne, on bascule dessus et on le dit, au lieu d'un « Aucun prix »
         // trompeur. Jamais quand l'utilisateur a choisi lui-même.
-        if (resultat.classement.length === 0 && categorieAuto && typeof setCategorieMagasin === 'function' && categorieParMagasin.size > 0) {
+        if (categorieMagasin !== TOUTES && resultat.classement.length === 0 && categorieAuto && typeof setCategorieMagasin === 'function' && categorieParMagasin.size > 0) {
           const autreCat = categorieOpposee(categorieMagasin);
           const resultatAutre = calculerPour(autreCat);
           if (doitBasculer({ categorieAuto, nbMagasinsCategorie: resultat.classement.length, nbMagasinsAutre: resultatAutre.classement.length })) {
@@ -6451,7 +6451,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
         // Chantier 218 — choix manuel (ou rien ailleurs) : on ne bascule pas,
         // mais on regarde si l'autre catégorie a des prix, pour le proposer.
         let autreDispo = null;
-        if (resultat.classement.length === 0 && categorieParMagasin.size > 0) {
+        if (categorieMagasin !== TOUTES && resultat.classement.length === 0 && categorieParMagasin.size > 0) {
           const autreCat = categorieOpposee(categorieMagasin);
           const nbAutre = calculerPour(autreCat).classement.length;
           if (nbAutre > 0) autreDispo = { categorie: autreCat, nb: nbAutre };
@@ -6637,7 +6637,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
         }
         // Chantier 84 — restriction catégorie aussi sur le moteur legacy (magasin
         // sans coords / sans store => grande surface par défaut).
-        if((categorieParCoords.get(cleCoords(geo?.latitude, geo?.longitude)) || 'grande_surface') !== categorieMagasin) return;
+        if(!estDansCategorie(categorieParCoords.get(cleCoords(geo?.latitude, geo?.longitude)), categorieMagasin)) return;
         if(!byStore[p.storeId]||p.price<byStore[p.storeId].price) byStore[p.storeId]=p;
       });
       return { item, byStore };
@@ -6654,7 +6654,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
           if(!s.latitude || !s.longitude) return false; // Chantier 82 — magasin sans coords → hors zone
           if(distanceKm(userPos.lat, userPos.lng, s.latitude, s.longitude) > searchRadius) return false;
           // Chantier 84 — restriction catégorie aussi sur le moteur legacy.
-          if((categorieParCoords.get(cleCoords(s.latitude, s.longitude)) || 'grande_surface') !== categorieMagasin) return false;
+          if(!estDansCategorie(categorieParCoords.get(cleCoords(s.latitude, s.longitude)), categorieMagasin)) return false;
           return true;
         })
       : [];
@@ -6831,7 +6831,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
     magasinsCat.forEach(m => {
       if (m.latitude == null || m.longitude == null) return;
       if (distanceKm(userPos.lat, userPos.lng, m.latitude, m.longitude) > searchRadius) return;
-      if ((m.categorie || 'grande_surface') === categorieMagasin) choisie++; else autre++;
+      if (estDansCategorie(m.categorie, categorieMagasin)) choisie++; else autre++;
     });
     return { choisie, autre };
   })();
@@ -6890,17 +6890,17 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
 
       {/* Chantier 83 — toggle catégorie de magasins (grandes surfaces /
           proximité), même modèle visuel que le toggle Marque nationale/MDD.
-          Indépendant du profil marque ; défaut auto selon la taille de la liste
-          (< 6 -> proximité, >= 6 -> grandes surfaces), respecté si l'utilisateur
-          bascule manuellement. */}
+          Indépendant du profil marque. Chantier 241 : ouverture sur « Tous »
+          (plus de défaut selon la taille de la liste) ; le choix de
+          l'utilisateur est respecté. */}
       <div style={{ marginBottom:16 }}>
-        <div style={{ display:"inline-flex", borderRadius:8, overflow:"hidden", border:`1px solid ${C.grayLight}` }}>
-          <button onClick={()=>setCategorieMagasin?.('grande_surface')} style={{ padding:"6px 14px", border:"none", cursor:"pointer", fontFamily:F, fontWeight:800, fontSize:12, background:categorieMagasin==='grande_surface'?C.blue:C.white, color:categorieMagasin==='grande_surface'?C.white:C.gray }}>
-            Grandes surfaces
-          </button>
-          <button onClick={()=>setCategorieMagasin?.('proximite')} style={{ padding:"6px 14px", border:"none", cursor:"pointer", fontFamily:F, fontWeight:800, fontSize:12, background:categorieMagasin==='proximite'?C.blue:C.white, color:categorieMagasin==='proximite'?C.white:C.gray }}>
-            Petites et moyennes surfaces
-          </button>
+        <div style={{ display:"flex", width:"100%", maxWidth:420, borderRadius:8, overflow:"hidden", border:`1px solid ${C.grayLight}` }}>
+          {/* Chantier 241 — « Tous » en premier : c'est l'ouverture par défaut. */}
+          {[[TOUTES,'Tous'],['grande_surface','Grandes surfaces'],['proximite','Petites et moyennes surfaces']].map(([cat, lib]) => (
+            <button key={cat} onClick={()=>setCategorieMagasin?.(cat)} style={{ flex: cat===TOUTES ? '0 0 auto' : 1, padding:"6px 10px", border:"none", cursor:"pointer", fontFamily:F, fontWeight:800, fontSize:12, lineHeight:1.25, background:categorieMagasin===cat?C.blue:C.white, color:categorieMagasin===cat?C.white:C.gray }}>
+              {lib}
+            </button>
+          ))}
         </div>
         {/* Chantier 215 — dit pourquoi on n'est plus sur la catégorie par défaut. */}
         {basculeAuto && basculeAuto.vers === categorieMagasin && (
@@ -6938,13 +6938,13 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
         <div style={{ background:C.orangeLight, borderRadius:14, padding:"22px 20px", textAlign:"center", border:`2px dashed ${C.orange}`, marginBottom:14 }}>
           <div style={{ fontSize:36, marginBottom:8 }}>🏪</div>
           <div style={{ fontFamily:F, fontWeight:900, fontSize:15, color:C.orange, marginBottom:6 }}>
-            {categorieMagasin === 'proximite' ? 'Aucune petite ou moyenne surface' : 'Aucune grande surface'} dans ta zone
+            {categorieMagasin === TOUTES ? 'Aucun magasin' : categorieMagasin === 'proximite' ? 'Aucune petite ou moyenne surface' : 'Aucune grande surface'} dans ta zone
           </div>
           <div style={{ fontFamily:F, fontSize:13, color:C.textLight, marginBottom:14 }}>
-            Rayon actuel : {searchRadius} km.{comptesCategorieEnZone.autre>0 ? ` Il y a des ${libelleCategorie(autreCategorie)} près de toi.` : ''}
+            Rayon actuel : {searchRadius} km.{categorieMagasin !== TOUTES && comptesCategorieEnZone.autre>0 ? ` Il y a des ${libelleCategorie(autreCategorie)} près de toi.` : ''}
           </div>
           <div style={{ display:"flex", gap:8, justifyContent:"center", flexWrap:"wrap" }}>
-            {comptesCategorieEnZone.autre>0 && (
+            {categorieMagasin !== TOUTES && comptesCategorieEnZone.autre>0 && (
               <button onClick={()=>setCategorieMagasin?.(autreCategorie)} style={{ padding:"9px 16px", border:"none", borderRadius:12, background:C.blue, color:"#fff", fontFamily:F, fontWeight:800, fontSize:13, cursor:"pointer" }}>
                 Voir les {libelleCategorie(autreCategorie)}
               </button>
@@ -10248,7 +10248,9 @@ export default function App() {
   // le défaut n'est plus re-forcé. Indépendant du profil marque (les deux se
   // combinent dans le comparateur).
   const [categorieChoix, setCategorieChoix] = useState(null);
-  const categorieMagasin = categorieChoix ?? (items.length >= 6 ? 'grande_surface' : 'proximite');
+  // Chantier 241 (04/12) — la règle « < 6 articles → proximité » est remplacée :
+  // ouverture sur TOUS les magasins (Netto était invisible par défaut).
+  const categorieMagasin = categorieChoix ?? CATEGORIE_PAR_DEFAUT;
   const [archives, setArchives]   = useState([]);
   // Chantier 1 — libellé officiel du Core (nom_reference) pour une ligne
   // d'historique déjà rattachée à un produit via lignes_ticket.produit_id.

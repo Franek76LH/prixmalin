@@ -8,6 +8,17 @@
 
 export const GRANDE_SURFACE = 'grande_surface';
 export const PROXIMITE = 'proximite';
+// Chantier 241 — Netto restait invisible : le comparateur s'ouvre désormais sur
+// TOUS les magasins de la zone (grandes surfaces + petites et moyennes),
+// décision de François du 04/12. Les deux filtres restent à un appui.
+export const TOUTES = 'toutes';
+export const CATEGORIE_PAR_DEFAUT = TOUTES;
+
+// Un magasin (catégorie réelle, null = grande surface) entre-t-il dans le filtre visé ?
+export function estDansCategorie(categorieDuMagasin, categorieVisee) {
+  if (categorieVisee === TOUTES) return true;
+  return (categorieDuMagasin || GRANDE_SURFACE) === categorieVisee;
+}
 
 export function autreCategorie(categorie) {
   return categorie === GRANDE_SURFACE ? PROXIMITE : GRANDE_SURFACE;

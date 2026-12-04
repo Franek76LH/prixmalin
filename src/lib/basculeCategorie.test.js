@@ -29,3 +29,22 @@ describe('bascule de catégorie (chantier 215)', () => {
     expect(phraseBascule(null)).toBeNull();
   });
 });
+
+// Chantier 241 — ouverture sur tous les magasins.
+import { TOUTES, CATEGORIE_PAR_DEFAUT, estDansCategorie, GRANDE_SURFACE, PROXIMITE } from './basculeCategorie';
+describe('chantier 241 — filtre « Tous »', () => {
+  it('le comparateur s\'ouvre sur tous les magasins', () => {
+    expect(CATEGORIE_PAR_DEFAUT).toBe(TOUTES);
+  });
+  it('« Tous » laisse passer grandes surfaces, proximité et catégorie inconnue', () => {
+    expect(estDansCategorie(GRANDE_SURFACE, TOUTES)).toBe(true);
+    expect(estDansCategorie(PROXIMITE, TOUTES)).toBe(true);
+    expect(estDansCategorie(null, TOUTES)).toBe(true);
+  });
+  it('les deux filtres gardent leur règle (inconnu = grande surface)', () => {
+    expect(estDansCategorie(PROXIMITE, GRANDE_SURFACE)).toBe(false);
+    expect(estDansCategorie(null, GRANDE_SURFACE)).toBe(true);
+    expect(estDansCategorie(null, PROXIMITE)).toBe(false);
+    expect(estDansCategorie(PROXIMITE, PROXIMITE)).toBe(true);
+  });
+});
