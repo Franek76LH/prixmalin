@@ -302,7 +302,14 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
             <div style={{ fontFamily: F, fontSize: 13.5, color: GRIS_TEXTE, lineHeight: 1.45, maxWidth: 300 }}>{DETAIL_PROPOSE}</div>
           </>
         ) : (
-          <div style={{ fontFamily: F, fontWeight: 900, fontSize: 18, color: '#fff' }}>{e.annulable?.libelle || 'Enregistré'}</div>
+          <>
+            <div style={{ fontFamily: F, fontWeight: 900, fontSize: 18, color: '#fff' }}>{e.annulable?.libelle || 'Enregistré'}</div>
+            {e.identiquesReliees > 0 && (
+              <div style={{ fontFamily: F, fontWeight: 800, fontSize: 15, color: '#fff', background: 'rgba(255,255,255,0.15)', borderRadius: 12, padding: '8px 14px' }}>
+                {e.identiquesReliees + 1} articles identiques reliés d'un coup
+              </div>
+            )}
+          </>
         )}
       </div>
     );

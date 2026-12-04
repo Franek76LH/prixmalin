@@ -70,6 +70,22 @@ export function fileDepuis(lignes, ligneDepartId) {
   return i <= 0 ? aFaire : [...aFaire.slice(i), ...aFaire.slice(0, i)];
 }
 
+// Chantier 239 (04/12) — deux paquets identiques sur le ticket (même texte de
+// caisse, même prix unitaire) : UN SEUL scan les relie tous. Avant, François
+// devait scanner ses deux paquets de pâtes Barilla l'un après l'autre.
+// Prudence : texte NON VIDE et prix CONNU des deux côtés, sinon rien n'est
+// regroupé (une ligne sans prix ou sans texte n'est jamais « identique »).
+function cleTexteCaisse(ligne) {
+  return String(ligne?.libelle_ticket || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+export function lignesIdentiques(lignes, ligne) {
+  const cle = cleTexteCaisse(ligne);
+  const prix = prixArticle(ligne);
+  if (!cle || prix == null) return [];
+  return (lignes || []).filter(l => l && l.id !== ligne.id && estAIdentifier(l)
+    && cleTexteCaisse(l) === cle && prixArticle(l) != null && Math.abs(prixArticle(l) - prix) < 0.005);
+}
+
 export function creerParcoursIdentification({
   lignes, ligneDepartId = null, deps, onChange = () => {},
   // Chantier 214 (143-B) — false : compte sous le seuil de confiance, ses
@@ -120,9 +136,9 @@ export function creerParcoursIdentification({
   // (aucune ligne passée laissée en attente).
   const avancer = () => {
     if (file.length === 0) {
-      return publier({ phase: PHASE_FIN, ligne: null, recherche: null, message: null, complet: etat.passees === 0 && etat.proposes === 0, doubleLecture: null, attenteRelecture: false });
+      return publier({ phase: PHASE_FIN, ligne: null, recherche: null, message: null, complet: etat.passees === 0 && etat.proposes === 0, doubleLecture: null, attenteRelecture: false, identiquesReliees: 0 });
     }
-    return publier({ phase: PHASE_CAMERA, ligne: file[0], recherche: null, message: null, doubleLecture: null, attenteRelecture: false });
+    return publier({ phase: PHASE_CAMERA, ligne: file[0], recherche: null, message: null, doubleLecture: null, attenteRelecture: false, identiquesReliees: 0 });
   };
 
   return {
@@ -222,17 +238,31 @@ export function creerParcoursIdentification({
         // Rien d'écrit : retour sur la même fiche, avec le message.
         return publier({ phase: PHASE_VERIFICATION, message: r?.message || 'Indisponible pour le moment.' });
       }
-      file = file.filter(l => l.id !== ligne.id);
+      // Chantier 239 — les lignes identiques encore à identifier sont reliées au
+      // MÊME produit, par la même écriture que le scan d'une ligne connue.
+      const cible = r.variante?.id && r.variante?.produit_id
+        ? { produitId: r.variante.produit_id, varianteId: r.variante.id }
+        : (r.produitId && r.varianteId ? { produitId: r.produitId, varianteId: r.varianteId } : null);
+      const jumelles = cible && typeof deps.relier === 'function' ? lignesIdentiques(file, ligne) : [];
+      const reliees = [];
+      for (const j of jumelles) {
+        try {
+          const rep = await deps.relier({ ligneId: j.id, ...cible, libelleAlias: String(j.libelle_ticket || '').trim() || null });
+          if (!rep?.error && !(rep?.data && typeof rep.data === 'object' && rep.data.succes === false)) reliees.push(j);
+        } catch { /* une jumelle non reliée reste simplement à identifier */ }
+      }
+      file = file.filter(l => l.id !== ligne.id && !reliees.some(x => x.id === l.id));
       const libelle = libelleProduitCree({ variante: r.variante || recherche.variante, off: recherche.off, ligne })
         || recherche.fiche?.nom || titreLigneInconnue(ligne);
       publier({
         phase: PHASE_SUCCES,
-        confirmes: etat.confirmes + 1,
-        annulable: { ligneId: ligne.id, libelle, ligne },
+        confirmes: etat.confirmes + 1 + reliees.length,
+        annulable: { ligneId: ligne.id, libelle, ligne, jumelles: reliees },
+        identiquesReliees: reliees.length,
         dernierResultat: r,
       });
       const v = version;
-      await attendre(DUREE_SUCCES_MS);
+      await attendre(reliees.length > 0 ? DUREE_SUCCES_MS * 2 : DUREE_SUCCES_MS);
       if (v !== version || etat.phase !== PHASE_SUCCES) return etat;
       return avancer();
     },
@@ -313,11 +343,21 @@ export function creerParcoursIdentification({
         return r;
       }
       version += 1;
+      // Chantier 239 — les lignes identiques reliées par le même scan sont
+      // défaites aussi ; une jumelle impossible à défaire reste reliée.
+      const defaites = [];
+      for (const j of a.jumelles || []) {
+        try {
+          const rj = await annulerScanLigne({ ligneId: j.id, deps: { annuler: deps.annuler } });
+          if (rj?.ok) defaites.push(ligneApresAnnulation(j));
+        } catch { /* jamais bloquant */ }
+      }
       const ligne = ligneApresAnnulation(a.ligne);
-      file = [ligne, ...file.filter(l => l.id !== ligne.id)];
+      file = [ligne, ...file.filter(l => l.id !== ligne.id && !defaites.some(d => d.id === l.id)), ...defaites];
       publier({
         annulable: null,
-        confirmes: Math.max(0, etat.confirmes - 1),
+        identiquesReliees: 0,
+        confirmes: Math.max(0, etat.confirmes - 1 - defaites.length),
         phase: PHASE_CAMERA,
         ligne,
         recherche: null,

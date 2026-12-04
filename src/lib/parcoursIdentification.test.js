@@ -712,3 +712,73 @@ describe('chantier 151, lot 2 — proposition de rangement', () => {
     expect(appliquerRangement(inconnue, { rayon: BIERES, nom_generique: 'Bière', produit: null, marque: null }).fiche).toEqual({ nom: 'X', rayon: 'Bières', range: 'Bière' });
   });
 });
+
+describe('chantier 239 — articles identiques : un seul scan', () => {
+  const PATES_1 = { id: 'l-p1', libelle_ticket: 'BARILLA LINGUINE 500', statut_validation_produit: 'non_valide', prix_unitaire: 1.07, numero_ligne: 1 };
+  const PATES_2 = { id: 'l-p2', libelle_ticket: 'barilla  linguine 500 ', statut_validation_produit: 'non_valide', prix_unitaire: 1.07, numero_ligne: 2 };
+  const PATES_CHERES = { id: 'l-p3', libelle_ticket: 'BARILLA LINGUINE 500', statut_validation_produit: 'non_valide', prix_unitaire: 1.29, numero_ligne: 3 };
+  const AUTRE = { id: 'l-x', libelle_ticket: 'PEPSI ZERO', statut_validation_produit: 'non_valide', prix_unitaire: 1.13, numero_ligne: 4 };
+  const lignes = [PATES_1, PATES_2, PATES_CHERES, AUTRE];
+  const PATES = { id: 'v-pates', produit_id: 'p-pates', actif: true, quantite_nette: 0.5, unite_quantite: 'kg', produits: { nom_reference: 'Linguine' }, marques: { nom: 'Barilla' } };
+  const p239 = (d) => creerParcoursIdentification({ lignes, ligneDepartId: 'l-p1', deps: d, attendre: () => Promise.resolve(), journal: { info: vi.fn() } });
+
+  it('lignesIdentiques : même texte (casse, espaces ignorés) ET même prix ; jamais sans texte ni sans prix', async () => {
+    const { lignesIdentiques } = await import('./parcoursIdentification');
+    expect(lignesIdentiques(lignes, PATES_1).map(l => l.id)).toEqual(['l-p2']);
+    expect(lignesIdentiques(lignes, AUTRE)).toEqual([]);
+    expect(lignesIdentiques([{ ...PATES_1, id: 'a', libelle_ticket: '' }, { ...PATES_2, id: 'b', libelle_ticket: '' }], { ...PATES_1, id: 'a', libelle_ticket: '' })).toEqual([]);
+    expect(lignesIdentiques([{ ...PATES_2, prix_unitaire: null }], { ...PATES_1, prix_unitaire: null })).toEqual([]);
+    expect(lignesIdentiques([{ ...PATES_2, statut_validation_produit: 'valide', produit_id: 'p' }], PATES_1)).toEqual([]);
+  });
+
+  it('code connu : le scan relie aussi la ligne identique, pas celle d\'un autre prix ; elle sort de la file', async () => {
+    const d = deps({ chercherVarianteParCode: vi.fn().mockResolvedValue({ connu: true, variante: PATES }) });
+    const p = p239(d);
+    await p.codeLu('8076809513388');
+    await p.confirmer();
+    expect(d.relier).toHaveBeenCalledTimes(2);
+    expect(d.relier).toHaveBeenNthCalledWith(2, { ligneId: 'l-p2', produitId: 'p-pates', varianteId: 'v-pates', libelleAlias: 'barilla  linguine 500' });
+    expect(p.etat().confirmes).toBe(2);
+    expect(p.etat().ligne.id).toBe('l-p3');
+    expect(p.position().total).toBe(4);
+  });
+
+  it('produit créé : la ligne identique est reliée à la variante créée', async () => {
+    const d = deps({ chercherOff: vi.fn().mockResolvedValue(OFF_BIERE) });
+    const p = p239(d);
+    await p.codeLu('3017620422003');
+    await p.confirmer();
+    expect(d.creerDepuisCode).toHaveBeenCalledTimes(1);
+    expect(d.relier).toHaveBeenCalledWith(expect.objectContaining({ ligneId: 'l-p2', produitId: 'p', varianteId: 'v' }));
+    expect(p.etat().confirmes).toBe(2);
+  });
+
+  it('la ligne identique refusée par la base reste à identifier', async () => {
+    const relier = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: { succes: false, message: 'non' }, error: null });
+    const d = deps({ relier, chercherVarianteParCode: vi.fn().mockResolvedValue({ connu: true, variante: PATES }) });
+    const p = p239(d);
+    await p.codeLu('8076809513388');
+    await p.confirmer();
+    expect(p.etat().confirmes).toBe(1);
+    expect(p.etat().ligne.id).toBe('l-p2');
+  });
+
+  it('↩ Annuler défait aussi la ligne identique', async () => {
+    let finAttente;
+    const d = deps({ chercherVarianteParCode: vi.fn().mockResolvedValue({ connu: true, variante: PATES }) });
+    const p = creerParcoursIdentification({ lignes, ligneDepartId: 'l-p1', deps: d, attendre: () => new Promise(r => { finAttente = r; }), journal: { info: vi.fn() } });
+    await p.codeLu('8076809513388');
+    const confirmation = p.confirmer();
+    await new Promise(r => setTimeout(r, 0));
+    expect(p.etat().phase).toBe(PHASE_SUCCES);
+    expect(p.etat().identiquesReliees).toBe(1);
+    await p.annuler();
+    expect(d.annuler).toHaveBeenCalledTimes(2);
+    expect(p.etat().confirmes).toBe(0);
+    expect(p.etat().ligne.id).toBe('l-p1');
+    finAttente(); await confirmation;
+    expect(p.restantes()).toBe(4);
+  });
+});
