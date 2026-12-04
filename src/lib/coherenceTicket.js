@@ -155,6 +155,7 @@ export function controlerCoherenceTicket({ products = [], total_ticket = null, n
     sommeNette,
     sommeApresRemises,
     montantNonMesure: null,
+    remisesNonDeduites: 0,
     totalTicket: totalTicket != null && totalTicket > 0 ? totalTicket : null,
     articlesLus: articles,
     articlesTicket: articlesTicket != null && articlesTicket > 0 ? articlesTicket : null,
@@ -185,7 +186,22 @@ export function controlerCoherenceTicket({ products = [], total_ticket = null, n
   } else if (remises == null) {
     detail.montantNonMesure = MONTANT_REMISES_INCONNUES;
   } else {
-    const ecartEuros = Math.abs(sommeApresRemises - detail.totalTicket);
+    // Chantier 240 (04/12) — ticket Netto de François : 16 lignes = 24,85 € =
+    // total imprimé, mais le lecteur a rendu total_remises = 0,40 € (avantages
+    // crédités sur la carte, qui ne réduisent PAS ce qui est payé). Déduits, ils
+    // donnaient 24,45 € et une fausse alerte. Règle : quand les lignes (remises
+    // de ligne déduites) tombent DÉJÀ sur le total imprimé, à 0,10 € près, et
+    // plus près qu'après déduction des remises globales, ces « remises » n'ont
+    // pas été déduites du paiement : on compare sans elles.
+    if (remisesGlobales > 0) {
+      const ecartSans = Math.abs(sommeNette - detail.totalTicket);
+      const ecartAvec = Math.abs(sommeApresRemises - detail.totalTicket);
+      if (ecartSans <= SEUIL_ECART_ABSOLU_MONTANT + 1e-9 && ecartSans < ecartAvec) {
+        detail.remisesNonDeduites = remisesGlobales;
+        detail.sommeApresRemises = sommeNette;
+      }
+    }
+    const ecartEuros = Math.abs(detail.sommeApresRemises - detail.totalTicket);
     detail.ecartMontant = ecartEuros / detail.totalTicket;
     detail.ecartMontantEuros = Math.round(ecartEuros * 100) / 100;
     retenir(niveauPourMontant(ecartEuros, detail.ecartMontant), MOTIF_MONTANT);

@@ -382,3 +382,25 @@ describe('controlerCoherenceTicket — remises de ligne (chantier 120)', () => {
     expect(sommeRemisesLignes([{ remise: 2.15 }, { remise: -1 }, { remise: 'x' }, {}])).toBeCloseTo(2.15, 6);
   });
 });
+
+describe('chantier 240 — avantages carte lus comme remise', () => {
+  // Ticket Netto du 03/12 : 16 lignes = 24,85 € = total imprimé ; total_remises lu 0,40 €.
+  const lignes = [{ total: 20.00 }, { total: 4.85 }];
+  it('les lignes tombent déjà sur le total : pas d\'alerte, remise non déduite', () => {
+    const r = controlerCoherenceTicket({ products: lignes, total_ticket: 24.85, total_remises: 0.40 });
+    expect(r.niveau).toBe(NIVEAU_OK);
+    expect(r.remisesNonDeduites).toBeCloseTo(0.40);
+    expect(r.sommeApresRemises).toBeCloseTo(24.85);
+  });
+  it('une vraie remise reste déduite (total imprimé APRÈS remise)', () => {
+    const r = controlerCoherenceTicket({ products: lignes, total_ticket: 24.45, total_remises: 0.40 });
+    expect(r.niveau).toBe(NIVEAU_OK);
+    expect(r.remisesNonDeduites).toBe(0);
+    expect(r.sommeApresRemises).toBeCloseTo(24.45);
+  });
+  it('une vraie erreur de lecture reste signalée', () => {
+    const r = controlerCoherenceTicket({ products: lignes, total_ticket: 26.10, total_remises: 0.40 });
+    expect(r.niveau).not.toBe(NIVEAU_OK);
+    expect(r.remisesNonDeduites).toBe(0);
+  });
+});
