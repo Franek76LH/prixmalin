@@ -4,7 +4,7 @@ import {
   compterAIdentifier, compterAIdentifierParTicket, trierLignesTicket, ligneSuivanteAIdentifier,
   titreLigneInconnue, pisteLigneInconnue, formatVariante, prixArticle,
   estCodePoidsVariable, candidatsCode, codePourCreation,
-  extraireOff, chercherOffPourCreation, estFonctionAbsente,
+  extraireOff, chercherOffPourCreation, chercherOffIdentification, estFonctionAbsente,
   traiterScanLigne, libelleProduitCree, badgeDepuisMethode,
   SCAN_RECONNU, SCAN_CREE, SCAN_POIDS_VARIABLE, SCAN_ARCHIVE, SCAN_INDISPONIBLE, SCAN_ERREUR,
   SCAN_CODE_VIDE, SCAN_DEJA_RECONNUE, MESSAGE_INDISPONIBLE,
@@ -502,5 +502,42 @@ describe('issueScan — la fenêtre d\'annulation s\'ouvre sur chaque chemin de 
       null,
     ];
     for (const r of refus) expect(issueScan(r, { ligne: CHOU_FLEUR }).annulable).toBeNull();
+  });
+});
+
+// Chantier 243 — bases sœurs d'Open Food Facts quand OFF est muet.
+describe('chantier 243 — Open Beauty Facts / Open Products Facts', () => {
+  const rep = (product) => ({ ok: true, json: async () => (product ? { status: 1, product } : { status: 0 }) });
+  it('OFF connaît le produit : on ne demande rien aux autres bases', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(rep({ product_name: 'Lardons' }));
+    await expect(chercherOffPourCreation('3250392016906', { fetchImpl })).resolves.toEqual({ product_name: 'Lardons' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+  it('OFF muet : Open Beauty Facts répond (dentifrice)', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      if (url.includes('openbeautyfacts')) return rep({ product_name: 'Signal White Now', brands: 'Signal', quantity: '75 ml' });
+      return rep(null);
+    });
+    const r = await chercherOffPourCreation('8720181419119', { fetchImpl });
+    expect(r).toEqual({ product_name: 'Signal White Now', brands: 'Signal', quantity: '75 ml' });
+    expect(fetchImpl.mock.calls.map(c => c[0].split('/api')[0])).toEqual([
+      'https://world.openfoodfacts.org', 'https://world.openbeautyfacts.org', 'https://world.openproductsfacts.org',
+    ]);
+  });
+  it('OFF et Beauty muets : Open Products Facts répond (lessive)', async () => {
+    const fetchImpl = vi.fn(async (url) => (url.includes('openproductsfacts') ? rep({ product_name: 'Lessive liquide' }) : rep(null)));
+    await expect(chercherOffPourCreation('1234567890128', { fetchImpl })).resolves.toEqual({ product_name: 'Lessive liquide' });
+  });
+  it('les deux bases sœurs répondent : Beauty passe en premier', async () => {
+    const fetchImpl = vi.fn(async (url) => (url.includes('openfoodfacts') ? rep(null) : rep({ product_name: url.includes('beauty') ? 'B' : 'P' })));
+    await expect(chercherOffPourCreation('1234567890128', { fetchImpl })).resolves.toEqual({ product_name: 'B' });
+  });
+  it('tout est muet ou en panne : {} sans exception', async () => {
+    const fetchImpl = vi.fn(async (url) => { if (url.includes('beauty')) throw new TypeError('Failed to fetch'); return { ok: false }; });
+    await expect(chercherOffPourCreation('1234567890128', { fetchImpl })).resolves.toEqual({});
+  });
+  it('l\'écran d\'identification profite aussi des bases sœurs', async () => {
+    const fetchImpl = vi.fn(async (url) => (url.includes('beauty') ? rep({ product_name_fr: 'Dentifrice', image_front_url: 'https://x/y.jpg' }) : rep(null)));
+    await expect(chercherOffIdentification('8720181419119', { fetchImpl })).resolves.toEqual({ product_name_fr: 'Dentifrice', image_front_url: 'https://x/y.jpg' });
   });
 });

@@ -176,16 +176,26 @@ export function extraireOff(json, champs = champsOffCreation) {
   return out;
 }
 
-// OFF hors ligne, lent (> 4 s), code inconnu, JSON illisible : {} — jamais
-// d'exception. La création se fera alors « à compléter ».
-export async function chercherOffPourCreation(ean, { fetchImpl = globalThis.fetch, delaiMax = DELAI_OFF_MS, champs = champsOffCreation } = {}) {
-  if (!ean || typeof fetchImpl !== 'function') return {};
+// Chantier 243 — Open Food Facts ne connaît que l'alimentaire. Quand il est
+// muet, on interroge ses deux bases sœurs (même API, gratuites) : Open Beauty
+// Facts (hygiène, cosmétiques — le dentifrice de Nico du 28/11) et Open
+// Products Facts (entretien, maison). Ordre de préférence = ordre de la liste.
+export const BASES_SOEURS_OFF = [
+  'https://world.openbeautyfacts.org',
+  'https://world.openproductsfacts.org',
+];
+export const urlBaseSoeur = (base, ean, champs = champsOffCreation) =>
+  `${base}/api/v2/product/${encodeURIComponent(ean)}.json?fields=${champs}`;
+
+// Une seule base : hors ligne, lente (> 4 s), code inconnu, JSON illisible :
+// {} — jamais d'exception.
+async function chercherDansUneBase(url, { fetchImpl, delaiMax, champs }) {
   try {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const minuterie = ctrl ? setTimeout(() => ctrl.abort(), delaiMax) : null;
     let r;
     try {
-      r = await fetchImpl(urlOffCreation(ean, champs), ctrl ? { signal: ctrl.signal } : undefined);
+      r = await fetchImpl(url, ctrl ? { signal: ctrl.signal } : undefined);
     } finally {
       if (minuterie) clearTimeout(minuterie);
     }
@@ -194,6 +204,16 @@ export async function chercherOffPourCreation(ean, { fetchImpl = globalThis.fetc
   } catch {
     return {};
   }
+}
+
+// OFF d'abord ; s'il est muet, les bases sœurs EN MÊME TEMPS (au pire 2 × 4 s
+// d'attente au total). Toutes muettes : {} — la création se fera « à compléter ».
+export async function chercherOffPourCreation(ean, { fetchImpl = globalThis.fetch, delaiMax = DELAI_OFF_MS, champs = champsOffCreation } = {}) {
+  if (!ean || typeof fetchImpl !== 'function') return {};
+  const off = await chercherDansUneBase(urlOffCreation(ean, champs), { fetchImpl, delaiMax, champs });
+  if (Object.keys(off).length > 0) return off;
+  const soeurs = await Promise.all(BASES_SOEURS_OFF.map(b => chercherDansUneBase(urlBaseSoeur(b, ean, champs), { fetchImpl, delaiMax, champs })));
+  return soeurs.find(r => Object.keys(r).length > 0) || {};
 }
 
 // Chantier 119 — même appel, champs élargis, 4 s maximum.
