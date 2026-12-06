@@ -118,6 +118,7 @@ import { choisirArchiveARattacher } from "./lib/rattachementArchiveTicket";
 const MESSAGE_ARCHIVE_MANQUANTE = "Ton ticket est enregistré, mais il n'apparaîtra pas dans tes archives.";
 import AValiderSheet from "./components/dev/AValiderSheet";
 // Chantier "Scan code-barres", bout 3B — console de validation admin
+import { comparerMagasinTicket } from "./lib/rangementPropositionScan";
 import ValidationScanSheet from "./components/admin/ValidationScanSheet";
 import AVerifierScansSheet from "./components/AVerifierScansSheet";
 import { devinerCategorieMagasin as devinerCategorieMagasinCore } from "./lib/categorieMagasin";
@@ -1638,6 +1639,10 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
   // reconnu » avec un bouton « Changer » bien visible. Le jeton évite qu'une
   // présélection tardive s'applique à un autre ticket.
   const [magasinPreselectionne, setMagasinPreselectionne] = useState(false);
+  // Chantier 247 — le ticket lu contredit le magasin de la séance de courses
+  // (ticket de Vero, 29/11 : séance « Leclerc Marseille », ticket d'un U à Aix).
+  // { texteLu, texteSession, nomSession, parsed, prods } ou null.
+  const [magasinSessionContredit, setMagasinSessionContredit] = useState(null);
   const etapeMagasinJetonRef = useRef(0);
   // Sélecteur : { tous, habituels, proches, autres } ; null = pas encore chargé.
   const [magasinsCore,        setMagasinsCore]        = useState(null);
@@ -1788,6 +1793,7 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
     // (comparaison aux magasins connus, carte « Nouveau magasin détecté »,
     // géocodage, envoi à la base) : numéro, rue, code postal, ville.
     const parsed = { ...lu, address: nettoyerAdresseMagasin(lu?.address) };
+    setMagasinSessionContredit(null); // Chantier 247 — chaque ticket repart sans alerte
     const enseigne = storeIdFromName(parsed.store);
     const prods = parsed.products.map((p, i) => (share ? { ...p, id: i, keep: true, share: true } : { ...p, id: i, keep: true }));
     setResult(parsed);
@@ -2427,7 +2433,32 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
   // l'étape « store » est sautée. Repli sur les valeurs du ticket scanné pour
   // tout champ manquant ; une résolution ratée laisse resolvedStoreId null et
   // le confirm() suit son chemin normal (magasin_texte). Jamais bloquant.
-  const arriverAvecMagasinSession = async (parsed, prods) => {
+  const arriverAvecMagasinSession = async (parsed, prods, { garderSession = false } = {}) => {
+    // Chantier 247 — avant de sauter l'étape magasin, on vérifie que le ticket
+    // ne contredit pas le magasin de la séance (enseigne ou ville différentes).
+    // Doute -> étape magasin avec ce qui est lu sur le ticket, et un bouton pour
+    // garder malgré tout le magasin de la séance. Rien de lisible -> comme avant.
+    if (!garderSession && magasinSession) {
+      const comparaison = comparerMagasinTicket(
+        { store: parsed?.store, address: parsed?.address },
+        { nom: magasinSession?.nom, enseigne: magasinSession?.enseigne, ville: magasinSession?.ville, codePostal: magasinSession?.code_postal },
+      );
+      if (comparaison.alerte) {
+        setMagasinSessionContredit({
+          texteLu: comparaison.texteLu,
+          texteSession: comparaison.texteRattache,
+          nomSession: (magasinSession?.nom || 'le magasin prévu').trim(),
+          parsed, prods,
+        });
+        const enseigneLue = storeIdFromName(parsed?.store);
+        setSelectedStore(enseigneLue);
+        setStoreNameEdit(parsed?.store || "");
+        setStoreLocation(parsed?.address || "");
+        await arriverEtapeMagasin(enseigneLue, parsed?.address || null, parsed?.store || null);
+        return;
+      }
+    }
+    setMagasinSessionContredit(null);
     const nom = (magasinSession?.nom || parsed?.store || "").trim();
     const enseigne = storeIdFromName(magasinSession?.enseigne || nom || parsed?.store);
     // Chantier 118 — même formatage que la carte magasin (pas de CP/ville en double).
@@ -2664,6 +2695,19 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
                 {result.date && <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.textLight }}>📅 {new Date(result.date).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})}</div>}
               </div>
 
+              {/* Chantier 247 — le ticket ne semble pas venir du magasin de la séance. */}
+              {magasinSessionContredit && (
+                <div data-testid="magasin-session-contredit" style={{ background:"#FFF8E1", border:"1.5px solid #F0DFA0", borderRadius:12, padding:"12px 14px", marginBottom:16, fontFamily:"'Nunito',sans-serif" }}>
+                  <div style={{ fontWeight:900, fontSize:13, color:"#7A5800", marginBottom:4 }}>⚠️ Ce ticket ne semble pas venir de {magasinSessionContredit.nomSession}</div>
+                  <div style={{ fontSize:12, color:"#5A4000", lineHeight:1.5, marginBottom:10 }}>
+                    Sur le ticket, on lit : <b>{magasinSessionContredit.texteLu}</b>.<br/>Choisis ci-dessous le magasin où tu as vraiment fait ces courses.
+                  </div>
+                  <button onClick={async ()=>{ const c = magasinSessionContredit; setMagasinSessionContredit(null); if (c) { try { await arriverAvecMagasinSession(c.parsed, c.prods, { garderSession: true }); } catch (e) { setError("Erreur : " + e.message); } } }}
+                    style={{ padding:"8px 12px", borderRadius:10, border:"1.5px solid #E0C870", background:"#fff", fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:12, color:"#7A5800", cursor:"pointer" }}>
+                    Non, c'était bien chez {magasinSessionContredit.nomSession}
+                  </button>
+                </div>
+              )}
               {/* Chantier 108 — lecture partiellement douteuse (2 % à 10 %) :
                   on prévient, on n'empêche rien. Et une date invraisemblable
                   ne s'enregistre jamais en silence. */}

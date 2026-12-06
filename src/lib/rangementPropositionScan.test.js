@@ -129,3 +129,22 @@ describe('chantier 244 — fonction de base absente', () => {
     expect(fonctionAbsente(null)).toBe(false);
   });
 });
+
+// Chantier 247 — même comparaison au moment du scan, contre le magasin de la séance de courses.
+describe('chantier 247 — ticket scanné dans une séance ouverte ailleurs', () => {
+  const seanceLeclerc = { nom: 'Leclerc', enseigne: 'Leclerc', ville: 'Marseille', codePostal: '13009' };
+  it('ticket de Vero (29/11) : lu à Aix, séance au Leclerc de Marseille -> alerte (enseigne + ville)', () => {
+    const r = comparerMagasinTicket({ store: 'Carrefour', address: 'Avenue De L Europa, 13090 AIX EN PROVENCE' }, seanceLeclerc);
+    expect(r.alerte).toBe(true);
+    expect(r.raisons).toEqual(expect.arrayContaining(['enseigne', 'ville']));
+  });
+  it('enseigne mal lue mais même ville -> alerte quand même (enseigne seule)', () => {
+    expect(comparerMagasinTicket({ store: 'Carrefour', address: '13009 Marseille' }, seanceLeclerc).raisons).toEqual(['enseigne']);
+  });
+  it('ticket du bon magasin -> pas d\'alerte', () => {
+    expect(comparerMagasinTicket({ store: 'E.LECLERC', address: 'Chemin du Roy d\'Espagne 13009 MARSEILLE' }, seanceLeclerc).alerte).toBe(false);
+  });
+  it('rien de lisible sur le ticket -> pas d\'alerte (comportement d\'avant)', () => {
+    expect(comparerMagasinTicket({ store: '', address: '' }, seanceLeclerc).alerte).toBe(false);
+  });
+});
