@@ -58,6 +58,10 @@ describe('merciApresScan', () => {
   it('accorde au singulier et au pluriel', () => {
     expect(merciApresScan(1)).toBe('1 prix enregistré. Merci, il aide toute la communauté !');
     expect(merciApresScan(16)).toBe('16 prix enregistrés. Merci, ils aident toute la communauté !');
+    // Chantier 255 — aucun prix comparable : on ne promet rien.
+    expect(merciApresScan(13, 0)).toBe('Ticket enregistré, merci !');
+    expect(merciApresScan(13, 7)).toBe('13 prix enregistrés. Merci, ils aident toute la communauté !');
+    expect(merciApresScan(13, null)).toBe('13 prix enregistrés. Merci, ils aident toute la communauté !');
   });
   it('aucun prix : pas de faux merci', () => expect(merciApresScan(0)).toBe('Ticket enregistré.'));
 });

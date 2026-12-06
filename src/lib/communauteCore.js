@@ -60,8 +60,13 @@ export function motPourToi(defi) {
 }
 
 // Message après un scan réussi.
-export function merciApresScan(nbPrix) {
+// Chantier 255 — `prixComparables` (facultatif) : nombre de prix qui comptent
+// déjà dans le comparateur. À 0, on ne dit plus « 13 prix enregistrés, ils
+// aident toute la communauté » (faux tant qu'aucun produit n'est identifié) :
+// juste « Ticket enregistré, merci ! » ; le message suivant dit quoi faire.
+export function merciApresScan(nbPrix, prixComparables = null) {
   const n = entier(nbPrix);
   if (n === 0) return 'Ticket enregistré.';
+  if (prixComparables === 0) return 'Ticket enregistré, merci !';
   return `${nombre(n)} prix enregistré${n > 1 ? 's' : ''}. Merci, ${n > 1 ? 'ils aident' : 'il aide'} toute la communauté !`;
 }

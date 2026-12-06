@@ -197,14 +197,14 @@ describe('chantier 248 — ticket sans aucun article reconnu', () => {
     const bilan = construireBilanFin({ articles: [art('1', 'Lait')], lignesTicket: lignes });
     const m = messageRienReconnu(bilan);
     expect(m).not.toBeNull();
-    expect(m.texte).toContain('tes 13 prix sont notés');
+    expect(m.texte).toContain('ces 13 produits');
     expect(m.titreLignes).toBe('Ton ticket (13)');
     expect(m.bouton).toBe('Scanner les codes-barres');
   });
   it('une seule ligne → singulier', async () => {
     const { messageRienReconnu } = await import('./bilanFinCoursesCore');
     const m = messageRienReconnu(construireBilanFin({ articles: [], lignesTicket: [inconnue('X')] }));
-    expect(m.texte).toContain('ton prix est noté');
+    expect(m.texte).toContain('ce produit');
     expect(m.bouton).toBe('Scanner le code-barres');
   });
   it('au moins un article retrouvé ou acheté en plus → pas de message', async () => {

@@ -108,7 +108,7 @@ describe('chantier 154 — un bilan qui dit où sont les prix et quoi faire', ()
       { lignesEnvoyees: 9 },
     );
     expect(r.niveau).toBe(NIVEAU_INFO);
-    expect(r.detail).toBe('👏 Bravo, tes 9 prix sont notés ! 📷 Scanne les codes-barres et PrixMalin te dira où ces produits sont moins chers.');
+    expect(r.detail).toBe('📷 Scanne les codes-barres de tes 9 articles : leurs prix compteront dans les comparaisons et PrixMalin te dira où ils sont moins chers.');
     expect(r.detail).not.toMatch(/échec|erreur|problème|0 prix|économies/i);
     expect(r.conseilCodeBarres).toBe(true);
   });
@@ -122,7 +122,7 @@ describe('chantier 154 — un bilan qui dit où sont les prix et quoi faire', ()
   });
   it('un seul produit, non reconnu', () => {
     const r = interpreterResultatCore({ statut: 'rejet_partiel', prix_ecrits: 0, rejets: [alias('X')] }, { lignesEnvoyees: 1 });
-    expect(r.detail).toBe('👏 Bravo, ton prix est noté ! 📷 Scanne le code-barres et PrixMalin te dira où ce produit est moins cher.');
+    expect(r.detail).toBe('📷 Scanne le code-barres de ton article : son prix comptera dans les comparaisons et PrixMalin te dira où il est moins cher.');
   });
   it('un seul prix reconnu : accord au singulier', () => {
     const r = interpreterResultatCore({ statut: 'ok', prix_ecrits: 1, rejets: [] }, { lignesEnvoyees: 4 });

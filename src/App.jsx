@@ -5903,7 +5903,7 @@ function PricesTab({ onAnnulerScanAuto = null, coursesActives = null, onRattache
       ? ` · Économies : ${realizedSaving >= 0 ? '+' : ''}${realizedSaving.toFixed(2)} €`
       : '';
     // Chantier 139 — le merci communautaire remplace « N prix importés ».
-    showToast(`✓ ${merciApresScan(entries.length)}${savingMsg}`);
+    showToast(`✓ ${merciApresScan(entries.length, bilanCore?.prixEcrits ?? null)}${savingMsg}`);
     // Chantier 249 — ticket bien enregistré : le questionnaire « ton avis »
     // pourra s'ouvrir (une seule fois par compte, décidé à la racine).
     onTicketEnregistre?.();
@@ -11966,7 +11966,7 @@ export default function App() {
     const savingMsg = realizedSaving !== null
       ? ` · Économies : ${realizedSaving >= 0 ? '+' : ''}${realizedSaving.toFixed(2)} €`
       : '';
-    showAppToast(`✓ ${merciApresScan(entries.length)}${savingMsg}`);
+    showAppToast(`✓ ${merciApresScan(entries.length, bilanCore?.prixEcrits ?? null)}${savingMsg}`);
     if (bilanCore?.niveau === NIVEAU_INFO && bilanCore.detail) {
       const action = bilanCore.conseilCodeBarres && scanApresTicketAccessible ? { libelle: 'Scanner maintenant', onAction: completerDernierTicket } : null;
       setTimeout(() => showAppToast(`${bilanCore.conseilCodeBarres ? '' : 'ℹ️ '}${bilanCore.detail}`, true, true, action), 2600);

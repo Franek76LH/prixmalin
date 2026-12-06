@@ -104,9 +104,11 @@ function expliquerRejetGlobal(rejets) {
 export function phraseBilanComparateur(prixEcrits, attendues) {
   const reste = attendues - prixEcrits;
   if (prixEcrits === 0) {
+    // Chantier 255 — honnête : les prix sont sur le ticket, mais ne comptent
+    // qu'une fois le produit identifié (le scan du code-barres le fait).
     return attendues === 1
-      ? '👏 Bravo, ton prix est noté ! 📷 Scanne le code-barres et PrixMalin te dira où ce produit est moins cher.'
-      : `👏 Bravo, tes ${attendues} prix sont notés ! 📷 Scanne les codes-barres et PrixMalin te dira où ces produits sont moins chers.`;
+      ? '📷 Scanne le code-barres de ton article : son prix comptera dans les comparaisons et PrixMalin te dira où il est moins cher.'
+      : `📷 Scanne les codes-barres de tes ${attendues} articles : leurs prix compteront dans les comparaisons et PrixMalin te dira où ils sont moins chers.`;
   }
   const deja = `✅ ${prixEcrits} prix sur ${attendues} compte${prixEcrits > 1 ? 'nt' : ''} déjà dans le comparateur.`;
   return reste === 1

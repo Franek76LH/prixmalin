@@ -210,11 +210,11 @@ export function messageRienReconnu(bilan) {
   return {
     titre: '🎉 Ton ticket est bien enregistré !',
     texte: n === 1
-      ? 'Merci, ton prix est noté. PrixMalin ne connaît pas encore ce produit : c\'est normal, il apprend avec toi.'
-      : `Merci, tes ${n} prix sont notés. PrixMalin ne connaît pas encore ces produits : c'est normal, il apprend avec toi.`,
+      ? 'Merci ! PrixMalin ne connaît pas encore ce produit : c\'est normal, il apprend avec toi.'
+      : `Merci ! PrixMalin ne connaît pas encore ces ${n} produits : c'est normal, il apprend avec toi.`,
     conseil: n === 1
-      ? '📷 Scanne son code-barres : PrixMalin saura le reconnaître et te dira où il est moins cher.'
-      : '📷 Scanne leurs codes-barres : PrixMalin saura les reconnaître et te dira où ils sont moins chers.',
+      ? '📷 Scanne son code-barres : son prix comptera dans les comparaisons et PrixMalin te dira où il est moins cher.'
+      : '📷 Scanne leurs codes-barres : leurs prix compteront dans les comparaisons et PrixMalin te dira où ils sont moins chers.',
     bouton: n === 1 ? 'Scanner le code-barres' : 'Scanner les codes-barres',
     titreLignes: `Ton ticket (${n})`,
   };

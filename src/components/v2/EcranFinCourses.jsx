@@ -223,7 +223,7 @@ export default function EcranFinCourses({ session, items = [], onTerminer, onPlu
           </div>
         )}
 
-        {bilan.retrouves.length + bilan.enPlus.length + bilan.reste.length + bilan.aVerifier.length === 0 && (
+        {!rienReconnu && bilan.retrouves.length + bilan.enPlus.length + bilan.reste.length + bilan.aVerifier.length === 0 && (
           <div style={{ fontFamily: T.police, fontSize: 14, color: T.texteDoux, padding: '20px 4px' }}>Rien à signaler.</div>
         )}
       </div>
