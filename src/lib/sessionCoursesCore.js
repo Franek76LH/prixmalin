@@ -557,3 +557,66 @@ export function changerVarianteArticleSession(session, cle, alt, modifieLeISO) {
   suivant.nom_affiche = assemblerNomArticle(suivant);
   return { ...session, articles: articles.map(a => (a.cle === cle ? suivant : a)), modifie_le: modifieLeISO };
 }
+
+// Chantier 250 — « Annuler mes courses » (et retour automatique au bout de
+// 24 h sans activité). Décision de François (06/12) : TOUS les articles des
+// courses reviennent dans Ma liste, y compris ceux déjà cochés « dans le
+// caddie » (sans ticket, rien ne prouve l'achat ; l'utilisateur supprime
+// lui-même ce qu'il a déjà). Le remplaçant d'un article introuvable ne revient
+// pas (l'article d'origine revient). Rien n'est ajouté deux fois : une ligne
+// encore présente dans Ma liste (même id, même produit/format ou même texte)
+// n'est pas recréée.
+// Renvoie les lignes à insérer dans liste_courses (sans utilisateur_id).
+const normTexteListe = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const cleLigneListe = ({ produit_id, variante_produit_id, texte }) => (produit_id != null
+  ? `p:${produit_id}|v:${variante_produit_id ?? ''}`
+  : `t:${normTexteListe(texte)}`);
+
+export function lignesARemettreDansListe(session, items = []) {
+  const articles = Array.isArray(session?.articles) ? session.articles : [];
+  const idsListe = new Set((items || []).filter(i => i && !i.checked).map(i => String(i.id)));
+  const dejaLa = new Set((items || []).filter(i => i && !i.checked).map(i => cleLigneListe({
+    produit_id: i.produit_id ?? null, variante_produit_id: i.variante_produit_id ?? null, texte: i.product,
+  })));
+  const lignes = [];
+  for (const a of articles) {
+    if (!a || (a.type !== 'caddie' && a.type !== 'note')) continue;
+    if (a.type === 'note' && a.remplace_cle != null) continue;
+    if (idsListe.has(String(a.cle))) continue;
+    const produitId = a.produit_id ?? null;
+    const variante = produitId != null ? (a.type === 'caddie' ? (a.variante_liste ?? null) : null) : null;
+    const texte = produitId != null ? null : String(a.nom_reference || a.nom_affiche || '').trim();
+    if (produitId == null && !texte) continue;
+    const cle = cleLigneListe({ produit_id: produitId, variante_produit_id: variante, texte });
+    if (dejaLa.has(cle)) continue;
+    dejaLa.add(cle);
+    lignes.push({
+      texte_libre: texte,
+      produit_id: produitId,
+      variante_produit_id: variante,
+      quantite: Math.max(1, Number(a.quantite) || 1),
+      statut: 'a_acheter',
+      marque_pref: 'nationale',
+      // Repli si le produit n'est plus au catalogue (fiche fusionnée…) : la
+      // ligne revient en texte libre plutôt que d'être perdue. Pas une colonne.
+      nom_secours: String(a.nom_affiche || a.nom_reference || '').trim() || 'Article',
+    });
+  }
+  return lignes;
+}
+
+// Dernière activité des courses : la plus récente des dates connues
+// (modification, coches, création). null si aucune date lisible.
+export function derniereActiviteCourses(session) {
+  const dates = [session?.modifie_le, session?.cree_le, ...((session?.articles || []).map(a => a?.coche_le))]
+    .map(d => (d ? Date.parse(d) : NaN)).filter(Number.isFinite);
+  return dates.length ? Math.max(...dates) : null;
+}
+
+export const DELAI_RETOUR_AUTO_MS = 24 * 3600 * 1000;
+
+export function coursesARefermer(session, maintenantMs = Date.now()) {
+  if (!session || session.statut !== 'active') return false;
+  const derniere = derniereActiviteCourses(session);
+  return derniere != null && maintenantMs - derniere >= DELAI_RETOUR_AUTO_MS;
+}

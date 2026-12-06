@@ -19,7 +19,7 @@ import { transcrireAudioListe, normaliserNomElement, comptesParNom, fusionnerPar
 import { fusionnerPropositions, ficheARelierSeule } from "./lib/rapprochementIA";
 // Chantier « Courses » Lot 1 — session de courses figée (shadow estFrancois).
 import { emojiArticleListe, cleProduitsListe, varianteHabituelleParProduit, variantePourPhoto } from "./lib/iconeListe";
-import { chargerRayonsProduits, construireArticlesSession, construireSessionCourses, grouperParRayon, calculerProgression, emojiRayon, appliquerEtatArticle, sauvegarderSessionSupabase, abandonnerSessionsActivesSupabase, chargerSessionActiveSupabase, choisirSessionLaPlusRecente, genererIdSession, ajouterNoteSession, supprimerNoteSession, cloreSession, idsCaddieASupprimer, articlesNonAchetesASupprimer, construireBilanCourses, doitRattacherTicketSession, chargerMarquesVariantes, calculerTotalPanier, articlesAAcheter, remplacerArticleSession, annulerRemplacementSession, changerVarianteArticleSession } from "./lib/sessionCoursesCore";
+import { chargerRayonsProduits, construireArticlesSession, construireSessionCourses, grouperParRayon, calculerProgression, emojiRayon, appliquerEtatArticle, sauvegarderSessionSupabase, abandonnerSessionsActivesSupabase, chargerSessionActiveSupabase, choisirSessionLaPlusRecente, genererIdSession, ajouterNoteSession, supprimerNoteSession, cloreSession, idsCaddieASupprimer, articlesNonAchetesASupprimer, construireBilanCourses, doitRattacherTicketSession, chargerMarquesVariantes, calculerTotalPanier, articlesAAcheter, lignesARemettreDansListe, coursesARefermer, remplacerArticleSession, annulerRemplacementSession, changerVarianteArticleSession } from "./lib/sessionCoursesCore";
 import { articlesSessionEnItems } from "./lib/memePrixMeilleureNote";
 // Chantier 91 Lot 5 — rapprochement liste / cochés / ticket.
 import { rapprocherSessionTicket, appliquerRapprochementSession, deciderAchatArticle, construireNormaliseur, textesARapprocher } from "./lib/rapprochementCoursesCore";
@@ -9425,7 +9425,9 @@ function LigneArticleCourses({ article, variante, onCocher, onIntrouvable, onRes
   );
 }
 
-function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, onRemplacer = null, onAnnulerRemplacement = null, onChangerVariante = null, onTerminer, onPasserEnCaisse, syncEchec = false }) {
+function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, onRemplacer = null, onAnnulerRemplacement = null, onChangerVariante = null, onTerminer, onPasserEnCaisse, onAnnulerCourses = null, syncEchec = false }) {
+  // Chantier 250 — confirmation de « Annuler mes courses » (en ligne, pas de boîte du navigateur).
+  const [confirmeAnnulation, setConfirmeAnnulation] = useState(false);
   const F = "'Nunito',sans-serif";
   // « Dans le caddie » repliée par défaut — hooks déclarés AVANT le early
   // return (règle des Hooks : ordre stable entre rendus).
@@ -9702,6 +9704,21 @@ function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, on
           🏁 Terminer mes courses
         </button>
       )}
+      {/* Chantier 250 — revenir en arrière sans rien perdre. */}
+      {prog.total > 0 && onAnnulerCourses && (confirmeAnnulation ? (
+        <div style={{ marginTop:12, background:"#fff", border:"1.5px solid #ECEEF1", borderRadius:14, padding:"12px 14px" }}>
+          <div style={{ fontFamily:F, fontWeight:900, fontSize:14.5, color:"#1a1a1a", marginBottom:4 }}>Annuler ces courses ?</div>
+          <div style={{ fontFamily:F, fontSize:13, color:"#6B6B6B", marginBottom:10 }}>Tes {prog.total} article{prog.total > 1 ? "s" : ""} retourne{prog.total > 1 ? "nt" : ""} dans Ma liste, même ceux déjà cochés. Rien n'est perdu.</div>
+          <div style={{ display:"flex", gap:8 }}>
+            <button onClick={()=>{ setConfirmeAnnulation(false); onAnnulerCourses(); }} style={{ flex:1, padding:"11px", border:"none", borderRadius:10, background:"#E5181B", fontFamily:F, fontWeight:900, fontSize:14, color:"#fff", cursor:"pointer" }}>Oui, annuler</button>
+            <button onClick={()=>setConfirmeAnnulation(false)} style={{ flex:1, padding:"11px", border:"1.5px solid #eee", borderRadius:10, background:"#fff", fontFamily:F, fontWeight:800, fontSize:14, color:"#333", cursor:"pointer" }}>Garder</button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={()=>setConfirmeAnnulation(true)} style={{ display:"block", margin:"14px auto 0", border:"none", background:"none", fontFamily:F, fontWeight:800, fontSize:13.5, color:"#8E8E93", textDecoration:"underline", cursor:"pointer", padding:"6px" }}>
+          Annuler mes courses — tout revient dans Ma liste
+        </button>
+      ))}
 
       {/* Chantier 176 — barre fixe au-dessus de la barre du bas (et du rond
           « Scanner ») : où j'en suis et l'action de fin de courses, toujours
@@ -11210,6 +11227,67 @@ export default function App() {
     })();
   };
 
+  // Chantier 250 — « Annuler mes courses » (décision de François, 06/12) :
+  // TOUS les articles des courses retournent dans Ma liste (cochés compris,
+  // sans doublon), puis les courses sont refermées. L'ajout à Ma liste passe
+  // AVANT la fermeture : s'il échoue, les courses restent ouvertes (rien
+  // n'est perdu). `auto` : retour automatique après 24 h sans activité.
+  const annulationCoursesEnCours = useRef(false);
+  const annulerCoursesVersListe = async ({ auto = false } = {}) => {
+    const s = sessionCoursesActive;
+    const uid = session?.user?.id;
+    if (!s || !uid || annulationCoursesEnCours.current) return false;
+    annulationCoursesEnCours.current = true;
+    try {
+      const lignes = lignesARemettreDansListe(s, items);
+      if (lignes.length > 0) {
+        const versBase = (l) => { const { nom_secours: _n, ...reste } = l; return { ...reste, utilisateur_id: uid }; };
+        const { error } = await supabase.from('liste_courses').insert(lignes.map(versBase));
+        if (error) {
+          // Une ligne refusée (produit retiré du catalogue…) bloque tout l'envoi :
+          // on reprend une par une, en texte libre en dernier recours.
+          console.error("[250] retour groupé refusé, reprise ligne par ligne :", error);
+          let echecs = 0;
+          for (const l of lignes) {
+            const r1 = await supabase.from('liste_courses').insert(versBase(l));
+            if (!r1.error) continue;
+            const r2 = l.produit_id != null
+              ? await supabase.from('liste_courses').insert({ utilisateur_id: uid, texte_libre: l.nom_secours, produit_id: null, variante_produit_id: null, quantite: l.quantite, statut: 'a_acheter', marque_pref: 'nationale' })
+              : r1;
+            if (r2.error) echecs += 1;
+          }
+          if (echecs > 0) {
+            try { await chargerListe(); } catch { /* best effort */ }
+            if (!auto) showAppToast("⚠️ Certains articles n'ont pas pu revenir dans Ma liste — tes courses restent ouvertes, réessaie.", false);
+            return false;
+          }
+        }
+      }
+      abandonnerSessionCourses();
+      try { await chargerListe(); } catch (e) { console.error("[250] rechargement de Ma liste :", e); }
+      const n = (s.articles || []).filter(a => a && (a.type === 'caddie' || (a.type === 'note' && a.remplace_cle == null))).length;
+      const articlesTxt = `${n} article${n > 1 ? 's sont' : ' est'} de retour dans Ma liste`;
+      const voir = { libelle: 'Voir ma liste', onAction: () => setTab("list") };
+      if (auto) {
+        const jour = s.cree_le ? new Date(s.cree_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'numeric' }) : null;
+        showAppToast(`🛒 Tes courses${s.magasin?.nom ? ` chez ${s.magasin.nom}` : ''}${jour ? ` du ${jour}` : ''} sont refermées : ${n > 0 ? `tes ${articlesTxt}` : 'rien n\'est perdu'}.`, true, true, voir);
+      } else {
+        showAppToast(`↩︎ Courses annulées : ${n > 0 ? `tes ${articlesTxt}` : 'rien n\'est perdu'}.`, true, true, voir);
+      }
+      return true;
+    } finally {
+      annulationCoursesEnCours.current = false;
+    }
+  };
+  // Retour automatique : courses sans activité depuis 24 h, une fois Ma liste
+  // chargée (pour ne pas créer de doublon) et hors passage en caisse.
+  useEffect(() => {
+    if (!loaded || !sessionCoursesActive || scanCaisse || caisseCourses || finCourses) return;
+    if (!coursesARefermer(sessionCoursesActive)) return;
+    annulerCoursesVersListe({ auto: true });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, sessionCoursesActive, scanCaisse, caisseCourses, finCourses]);
+
   // Lot 6 — demande de clôture depuis l'écran de courses : s'il reste des
   // articles à prendre, confirmation d'abord (jamais de clôture silencieuse) ;
   // sinon, directement le choix du sort du caddie.
@@ -12105,7 +12183,7 @@ export default function App() {
             onScannerCodeBarres={()=>setScanProduit({ etape: 'camera' })} communaute={statsCommunaute} evolutionPrix={evolutionPrix} onScanner={handleFlash} onReprendreScan={handleResumeScan}
             onEcarterTicket={()=>{ ecarterTicket(dernierTicketAScanner?.ticket?.id); setDernierTicketAScanner(null); }}
             ticketAScanner={dernierTicketAScanner} onOuvrirTicket={scanApresTicketAccessible && dernierTicketAScanner ? ()=>ouvrirHistoriqueTickets(dernierTicketAScanner.ticket) : null}
-            sessionCourses={sessionCoursesAccessible ? sessionCoursesActive : null} onReprendreCourses={()=>setTab("courses")} onAbandonnerCourses={abandonnerSessionCourses}
+            sessionCourses={sessionCoursesAccessible ? sessionCoursesActive : null} onReprendreCourses={()=>setTab("courses")} onAbandonnerCourses={()=>annulerCoursesVersListe()}
             /* Chantier 140 — le bouton « Aide à compléter la base » ne s'affiche plus
                pour l'administrateur quand le réglage est coupé : sans ticket, un
                code-barres ne rapporte aucun prix (décision de François, 17/11). */
@@ -12130,7 +12208,7 @@ export default function App() {
             <BasculeCourses ecran={tab} setTab={setTab} nbListe={items.filter(i=>!i.checked).length}
               progression={calculerProgression(sessionCoursesActive.articles)} magasin={sessionCoursesActive.magasin?.nom ?? null}/>
           )}
-          {loaded && tab==="courses" && sessionCoursesAccessible && sessionCoursesActive && <CoursesTab session={sessionCoursesActive} onChangerEtat={changerEtatArticleSession} onAjouterNote={ajouterNoteCourses} onSupprimerNote={supprimerNoteCourses} onRemplacer={remplacerArticleCourses} onAnnulerRemplacement={annulerRemplacementCourses} onChangerVariante={changerVarianteArticleCourses} onTerminer={demanderTerminerCourses} onPasserEnCaisse={()=>setCaisseCourses(true)} syncEchec={syncCoursesEchec}/>}
+          {loaded && tab==="courses" && sessionCoursesAccessible && sessionCoursesActive && <CoursesTab session={sessionCoursesActive} onChangerEtat={changerEtatArticleSession} onAjouterNote={ajouterNoteCourses} onSupprimerNote={supprimerNoteCourses} onRemplacer={remplacerArticleCourses} onAnnulerRemplacement={annulerRemplacementCourses} onChangerVariante={changerVarianteArticleCourses} onTerminer={demanderTerminerCourses} onPasserEnCaisse={()=>setCaisseCourses(true)} onAnnulerCourses={()=>annulerCoursesVersListe()} syncEchec={syncCoursesEchec}/>}
           {loaded && tab==="list"      && <ListTab variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
           {loaded && tab==="catalog"   && <CatalogTab   focusRecherche={modeCatalogue==="recherche"} items={items} onAdd={addItem} onUpdate={updateItem} onRemove={removeItem} setTab={setTab} onDicter={accesAvance ? ()=>setTab("micro") : null}/>}
           {/* Chantier 160 — des courses en cours : on peut y revenir d'ici. */}

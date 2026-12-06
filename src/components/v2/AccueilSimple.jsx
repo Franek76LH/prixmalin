@@ -63,7 +63,7 @@ function Rappel({ pastille, titre, detail, action, onAction, onFermer, libelleFe
   );
 }
 
-function Confirmation({ titre, detail, libelle, onConfirmer, onAnnuler }) {
+function Confirmation({ titre, detail, libelle, onConfirmer, onAnnuler, libelleRetour = 'Annuler' }) {
   return (
     <div onClick={onAnnuler} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: 24 }}>
       <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 18, padding: 20, maxWidth: 320, width: '100%' }}>
@@ -71,7 +71,7 @@ function Confirmation({ titre, detail, libelle, onConfirmer, onAnnuler }) {
         <div style={{ fontFamily: T.police, fontSize: 13.5, color: T.texteDoux, marginBottom: 16 }}>{detail}</div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Bouton onClick={onConfirmer} style={{ flex: 1 }}>{libelle}</Bouton>
-          <Bouton onClick={onAnnuler} plein={false} style={{ flex: 1 }}>Annuler</Bouton>
+          <Bouton onClick={onAnnuler} plein={false} style={{ flex: 1 }}>{libelleRetour}</Bouton>
         </div>
       </div>
     </div>
@@ -133,7 +133,7 @@ export default function AccueilSimple({
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <Bouton onClick={onReprendreCourses} style={{ flex: 1, padding: '12px 14px' }}>Reprendre mes courses</Bouton>
-              <button onClick={() => setConfirme('courses')} style={{ border: 'none', background: 'none', color: T.texteLeger, padding: '8px 6px', fontFamily: T.police, fontWeight: 800, fontSize: 13, cursor: 'pointer', flexShrink: 0 }}>Abandonner</button>
+              <button onClick={() => setConfirme('courses')} style={{ border: 'none', background: 'none', color: T.texteLeger, padding: '8px 6px', fontFamily: T.police, fontWeight: 800, fontSize: 13, cursor: 'pointer', flexShrink: 0 }}>Annuler</button>
             </div>
           </div>
         )}
@@ -301,9 +301,10 @@ export default function AccueilSimple({
 
       {confirme === 'courses' && (
         <Confirmation
-          titre="Abandonner ces courses ?"
-          detail={`La progression (${progressionCourses?.pris ?? 0} sur ${progressionCourses?.total ?? 0}) sera perdue. Ta liste n'est pas touchée.`}
-          libelle="Abandonner"
+          titre="Annuler ces courses ?"
+          detail={`Tes ${progressionCourses?.total ?? 0} article${(progressionCourses?.total ?? 0) > 1 ? 's' : ''} retourne${(progressionCourses?.total ?? 0) > 1 ? 'nt' : ''} dans Ma liste, même ceux déjà cochés. Rien n'est perdu.`}
+          libelle="Oui, annuler"
+          libelleRetour="Garder"
           onConfirmer={() => { onAbandonnerCourses?.(); setConfirme(null); }}
           onAnnuler={() => setConfirme(null)}
         />
