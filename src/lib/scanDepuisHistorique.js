@@ -1,3 +1,4 @@
+import { lotPourVariante } from './lotTicket';
 // Chantier 118 — Ticket en attente + scan de code-barres depuis l'historique
 // (flux « zéro saisie »). SHADOW.
 //
@@ -452,7 +453,14 @@ export async function rechercherScanLigne({ ligne, codeBrut, deps, photoPourConn
     if (photoPourConnu) {
       try { off = (await deps.chercherOff(codePourCreation(code))) || {}; } catch { off = {}; }
     }
-    return { statut: RECHERCHE_CONNU, ecrit: false, code, variante: v, off, fiche: ficheVerification({ statut: RECHERCHE_CONNU, variante: v, off, ligne }) };
+    const fiche = ficheVerification({ statut: RECHERCHE_CONNU, variante: v, off, ligne });
+    // Chantier 254 — le ticket annonce un lot (« 3X400G ») de ce format : le
+    // prix sera rangé sur le format « 3 × 400 g » ; la fiche le dit.
+    const lot = lotPourVariante(ligne.libelle_ticket || ligne.libelle_brut, v);
+    if (lot) {
+      return { statut: RECHERCHE_CONNU, ecrit: false, code, variante: v, off, lot: { ...lot, actif: true, formatUnite: fiche.format }, fiche: { ...fiche, format: lot.libelle, lot: true } };
+    }
+    return { statut: RECHERCHE_CONNU, ecrit: false, code, variante: v, off, fiche };
   }
 
   let off = {};
@@ -478,7 +486,7 @@ export async function proposerScanLigne({ ligne, recherche, deps }) {
   try {
     if (r.statut === RECHERCHE_CONNU) {
       if (typeof deps?.proposerLiaison !== 'function') throw new Error('proposerLiaison absent');
-      const v = r.variante || {};
+      const v = (r.lot?.actif ? await varianteAvecLot(r, deps) : r.variante) || {};
       rep = await deps.proposerLiaison({ ligneId: ligne.id, produitId: v.produit_id, varianteId: v.id, code: codePourCreation(code), libelleAlias });
     } else {
       if (typeof deps?.proposerCreation !== 'function') throw new Error('proposerCreation absent');
@@ -516,6 +524,22 @@ async function issueRefusConfiance({ error, ligne, recherche, deps }) {
   return null;
 }
 
+// Chantier 254 — variante à relier : celle du code scanné, ou, si un lot est
+// annoncé par le ticket et accepté, le format « N × … » trouvé ou créé par la
+// base (deps.varianteLot). Accès absent, refusé ou en échec : la variante
+// scannée (comportement d'avant) — jamais d'exception.
+export async function varianteAvecLot(recherche, deps) {
+  const v = recherche?.variante || {};
+  const lot = recherche?.lot;
+  if (!lot?.actif || !v.id || typeof deps?.varianteLot !== 'function') return v;
+  try {
+    const id = await deps.varianteLot({ varianteId: v.id, n: lot.n });
+    return id ? { ...v, id: String(id), nombre_unites: lot.n } : v;
+  } catch {
+    return v;
+  }
+}
+
 // TEMPS 2 — écriture, uniquement sur une recherche RÉUSSIE (connu/inconnu).
 // deps : relier, creerDepuisCode (+ proposerLiaison, proposerCreation pour un
 // débutant). confiance === false (compte sous le seuil, connu d'avance) : on
@@ -532,7 +556,7 @@ export async function ecrireScanLigne({ ligne, recherche, deps, confiance = null
   const libelleAlias = String(ligne.libelle_ticket || '').trim() || null;
 
   if (r.statut === RECHERCHE_CONNU) {
-    const v = r.variante;
+    const v = r.lot?.actif ? await varianteAvecLot(r, deps) : r.variante;
     let rep;
     try {
       rep = await deps.relier({ ligneId: ligne.id, produitId: v.produit_id, varianteId: v.id, libelleAlias });

@@ -227,6 +227,13 @@ export const depsScanLigne = {
   chercherOff(ean) {
     return chercherOffPourCreation(ean);
   },
+  // Chantier 254 — format « N × … » (lot) de la variante scannée : trouvé, ou
+  // créé par la base pour un compte de confiance. id ou null.
+  async varianteLot({ varianteId, n }) {
+    const { data, error } = await supabase.rpc('variante_lot_scan', { p_variante_unite: varianteId, p_nombre_unites: n });
+    if (error) throw error;
+    return data || null;
+  },
   // Chantier 214 (143-B) — compte sous le seuil : propositions au lieu
   // d'écritures (fonctions de base des chantiers 210 et 211).
   proposerLiaison({ ligneId, produitId, varianteId, code, libelleAlias }) {

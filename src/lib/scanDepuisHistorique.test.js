@@ -541,3 +541,57 @@ describe('chantier 243 — Open Beauty Facts / Open Products Facts', () => {
     await expect(chercherOffIdentification('8720181419119', { fetchImpl })).resolves.toEqual({ product_name_fr: 'Dentifrice', image_front_url: 'https://x/y.jpg' });
   });
 });
+
+import { rechercherScanLigne as rechercher254, ecrireScanLigne as ecrire254, proposerScanLigne as proposer254 } from './scanDepuisHistorique';
+
+describe('chantier 254 — lot annoncé par le ticket', () => {
+  const LIGNE = { id: 'l-pulpe', libelle_ticket: '4*3X400G POLPA FINE', statut_validation_produit: 'non_valide', produit_id: null };
+  const BOITE = { id: 'v-boite', produit_id: 'p-pulpe', actif: true, quantite_nette: 400, unite_quantite: 'g', nombre_unites: 1, produits: { nom_reference: 'Pulpe de tomates' }, marques: { nom: 'Mutti' } };
+  const depsLot = (extra = {}) => ({
+    chercherVarianteParCode: vi.fn().mockResolvedValue({ connu: true, variante: BOITE }),
+    chercherOff: vi.fn().mockResolvedValue({}),
+    relier: vi.fn().mockResolvedValue({ data: { succes: true } }),
+    varianteLot: vi.fn().mockResolvedValue('v-lot3'),
+    proposerLiaison: vi.fn().mockResolvedValue({ data: 'prop-1' }),
+    ...extra,
+  });
+
+  it('cas réel (Mutti, 06/12) : la fiche annonce « Lot de 3 × 400 g » et le prix va sur le lot', async () => {
+    const d = depsLot();
+    const r = await rechercher254({ ligne: LIGNE, codeBrut: '80042556', deps: d });
+    expect(r.lot).toMatchObject({ n: 3, actif: true });
+    expect(r.fiche.format).toBe('Lot de 3 × 400 g');
+    const w = await ecrire254({ ligne: LIGNE, recherche: r, deps: d });
+    expect(d.varianteLot).toHaveBeenCalledWith({ varianteId: 'v-boite', n: 3 });
+    expect(d.relier).toHaveBeenCalledWith(expect.objectContaining({ produitId: 'p-pulpe', varianteId: 'v-lot3' }));
+    expect(w.variante.id).toBe('v-lot3');
+  });
+  it('« Non, une seule boîte » : la boîte scannée, comme avant', async () => {
+    const d = depsLot();
+    const r = await rechercher254({ ligne: LIGNE, codeBrut: '80042556', deps: d });
+    await ecrire254({ ligne: LIGNE, recherche: { ...r, lot: { ...r.lot, actif: false } }, deps: d });
+    expect(d.varianteLot).not.toHaveBeenCalled();
+    expect(d.relier).toHaveBeenCalledWith(expect.objectContaining({ varianteId: 'v-boite' }));
+  });
+  it('base muette ou en panne : on retombe sur la boîte scannée, sans erreur', async () => {
+    for (const varianteLot of [vi.fn().mockResolvedValue(null), vi.fn().mockRejectedValue(new Error('x'))]) {
+      const d = depsLot({ varianteLot });
+      const r = await rechercher254({ ligne: LIGNE, codeBrut: '80042556', deps: d });
+      await ecrire254({ ligne: LIGNE, recherche: r, deps: d });
+      expect(d.relier).toHaveBeenCalledWith(expect.objectContaining({ varianteId: 'v-boite' }));
+    }
+  });
+  it('compte sous le seuil : la proposition part sur le lot quand il existe', async () => {
+    const d = depsLot();
+    const r = await rechercher254({ ligne: LIGNE, codeBrut: '80042556', deps: d });
+    await proposer254({ ligne: LIGNE, recherche: r, deps: d });
+    expect(d.proposerLiaison).toHaveBeenCalledWith(expect.objectContaining({ varianteId: 'v-lot3' }));
+  });
+  it('ticket sans lot : aucune question, aucun appel', async () => {
+    const d = depsLot();
+    const r = await rechercher254({ ligne: { ...LIGNE, libelle_ticket: '4*400G POLPA' }, codeBrut: '80042556', deps: d });
+    expect(r.lot).toBeUndefined();
+    await ecrire254({ ligne: LIGNE, recherche: r, deps: d });
+    expect(d.varianteLot).not.toHaveBeenCalled();
+  });
+});

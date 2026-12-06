@@ -205,6 +205,15 @@ export function creerParcoursIdentification({
       return publier({ recherche: { ...etat.recherche, rayonChoisi: choisi, fiche: { ...etat.recherche.fiche, rayon: choisi.nom, range } } });
     },
 
+    // Chantier 254 — « Non, une seule boîte » / « Si, c'est un lot » : bascule
+    // le lot annoncé par le ticket. N'écrit rien.
+    basculerLot() {
+      if (etat.phase !== PHASE_VERIFICATION || !etat.recherche?.lot) return etat;
+      const r = etat.recherche;
+      const actif = !r.lot.actif;
+      return publier({ recherche: { ...r, lot: { ...r.lot, actif }, fiche: { ...r.fiche, format: actif ? r.lot.libelle : r.lot.formatUnite, lot: actif } } });
+    },
+
     // « ✓ C'est bien ça » — SEUL geste qui écrit.
     async confirmer() {
       if (etat.phase !== PHASE_VERIFICATION || !etat.recherche) return etat;

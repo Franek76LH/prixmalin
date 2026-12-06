@@ -240,7 +240,17 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
         <div>
           <div style={{ fontFamily: F, fontWeight: 900, fontSize: 24, color: '#fff', lineHeight: 1.2, wordBreak: 'break-word' }}>{f.nom}</div>
           <div style={{ fontFamily: F, fontWeight: 800, fontSize: 16, color: f.marque ? '#fff' : GRIS_TEXTE, marginTop: 4 }}>{f.marque || 'marque inconnue'}</div>
-          <div style={{ fontFamily: F, fontWeight: 700, fontSize: 15, color: f.format ? '#fff' : '#FFD27A', marginTop: 2 }}>{f.format || 'quantité à préciser'}</div>
+          <div style={{ fontFamily: F, fontWeight: 700, fontSize: 15, color: f.format ? '#fff' : '#FFD27A', marginTop: 2 }}>{f.lot ? '📦 ' : ''}{f.format || 'quantité à préciser'}</div>
+          {/* Chantier 254 — lot annoncé par le ticket : déduit, affiché, corrigeable en un appui. */}
+          {e.recherche?.lot && (
+            <div style={{ fontFamily: F, fontSize: 13, fontWeight: 700, color: GRIS_TEXTE, marginTop: 4 }}>
+              {e.recherche.lot.actif ? 'D\'après ton ticket. ' : 'Ton ticket parle d\'un lot. '}
+              <button onClick={() => p.basculerLot()} disabled={ecriture}
+                style={{ border: 'none', background: 'none', padding: 0, color: '#fff', fontFamily: F, fontWeight: 800, fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>
+                {e.recherche.lot.actif ? 'Non, une seule boîte' : `Si, un lot de ${e.recherche.lot.n}`}
+              </button>
+            </div>
+          )}
           {/* Chantier 151 — rayon de la fiche qui va être créée. Une ligne, pas une étape : on peut la toucher pour corriger. */}
           {e.recherche?.statut === RECHERCHE_INCONNU && (!aucuneInfo || f.rayon) && (
             <button onClick={ouvrirChoixRayon} disabled={ecriture}
