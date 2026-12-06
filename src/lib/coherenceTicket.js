@@ -201,6 +201,23 @@ export function controlerCoherenceTicket({ products = [], total_ticket = null, n
         detail.sommeApresRemises = sommeNette;
       }
     }
+    // Chantier 253 (06/12) — même cas, mais quand l'avantage carte est imprimé
+    // SOUS CHAQUE ARTICLE (Carrefour « AVANTAGES -10% CLUB », ticket de
+    // François : 13 lignes = 41,86 € = total imprimé, 0,20 € d'avantages lus
+    // comme remises de ligne -> 41,66 € et une fausse alerte). Règle : quand la
+    // somme des lignes AVANT toute remise tombe déjà sur le total imprimé, à
+    // 0,10 € près, et plus près qu'après déduction, aucune de ces « remises »
+    // n'a été déduite du paiement : on compare sans elles. Une vraie remise
+    // immédiate (total imprimé après remise) reste déduite ; une vraie erreur
+    // de lecture reste signalée.
+    if (remisesLigne > 0) {
+      const ecartBrut = Math.abs(somme - detail.totalTicket);
+      const ecartActuel = Math.abs(detail.sommeApresRemises - detail.totalTicket);
+      if (ecartBrut <= SEUIL_ECART_ABSOLU_MONTANT + 1e-9 && ecartBrut < ecartActuel) {
+        detail.remisesNonDeduites = remisesLigne + (remisesGlobales || 0);
+        detail.sommeApresRemises = somme;
+      }
+    }
     const ecartEuros = Math.abs(detail.sommeApresRemises - detail.totalTicket);
     detail.ecartMontant = ecartEuros / detail.totalTicket;
     detail.ecartMontantEuros = Math.round(ecartEuros * 100) / 100;

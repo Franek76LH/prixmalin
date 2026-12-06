@@ -404,3 +404,29 @@ describe('chantier 240 — avantages carte lus comme remise', () => {
     expect(r.remisesNonDeduites).toBe(0);
   });
 });
+
+describe('chantier 253 — avantages carte imprimés sous chaque article (Carrefour)', () => {
+  // Ticket Carrefour Bonneveine de François (06/12) : 13 lignes = 41,86 € = total imprimé ;
+  // « AVANTAGES -10% CLUB » lus comme remises de ligne : 0,04 + 0,10 + 0,06 = 0,20 €.
+  const reel = [
+    { total: 0.39, remise: 0.04 }, { total: 2.75 }, { total: 3.19 }, { total: 0.99 },
+    { total: 1.07, remise: 0.10 }, { total: 0.51, remise: 0.06 }, { total: 1.89 }, { total: 1.35 },
+    { total: 1.98 }, { total: 2.55 }, { total: 6.85 }, { total: 16.89 }, { total: 1.45 },
+  ];
+  it('cas réel : plus d\'alerte, les 0,20 € ne sont pas déduits', () => {
+    const r = controlerCoherenceTicket({ products: reel, total_ticket: 41.86, nombre_articles: 13, total_remises: 0.2 });
+    expect(r.niveau).toBe(NIVEAU_OK);
+    expect(r.remisesNonDeduites).toBeCloseTo(0.20, 6);
+    expect(r.sommeApresRemises).toBeCloseTo(41.86, 6);
+  });
+  it('une vraie remise immédiate de ligne reste déduite (total imprimé après remise)', () => {
+    const r = controlerCoherenceTicket({ products: reel, total_ticket: 41.66, total_remises: 0.2 });
+    expect(r.niveau).toBe(NIVEAU_OK);
+    expect(r.remisesNonDeduites).toBe(0);
+  });
+  it('une ligne oubliée reste signalée', () => {
+    const r = controlerCoherenceTicket({ products: reel.slice(1), total_ticket: 41.86, total_remises: 0.2 });
+    expect(r.niveau).not.toBe(NIVEAU_OK);
+    expect(r.remisesNonDeduites).toBe(0);
+  });
+});
