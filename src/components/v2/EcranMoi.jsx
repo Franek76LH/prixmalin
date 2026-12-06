@@ -5,6 +5,7 @@
 import { T } from './theme';
 import { IconeChevron } from './Icones';
 import { carteEconomies } from '../../lib/accueilCore';
+import { ADRESSE_CONTACT, LIEN_CONTACT } from '../../lib/contact';
 
 const euros = (n) => `${Number(n).toFixed(2).replace('.', ',')} €`;
 
@@ -107,6 +108,12 @@ export default function EcranMoi({
       </Groupe>
 
       {version && <div style={{ textAlign: 'center', fontFamily: T.police, fontSize: 11, color: T.texteLeger }}>PrixMalin v{version}</div>}
+
+      {/* Chantier 245 — adresse de contact PrixMalin, discrète. */}
+      <div style={{ textAlign: 'center', fontFamily: T.police, fontSize: 12, color: T.texteLeger, lineHeight: 1.5 }}>
+        Une question, une idée ? Écris-nous :{' '}
+        <a href={LIEN_CONTACT} style={{ color: T.texteLeger, fontWeight: 800 }}>{ADRESSE_CONTACT}</a>
+      </div>
     </div>
   );
 }

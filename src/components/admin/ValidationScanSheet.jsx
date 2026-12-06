@@ -13,6 +13,7 @@ import { supabase } from '../../lib/supabase';
 import { nomComposeVariante } from '../../lib/nomProduit';
 import RechercheProduitSheet from './RechercheProduitSheet';
 import { SuspendreCompteFenetre, ComptesSuspendusPanneau } from './SuspensionCompte';
+import { rangementPropose, texteFormat, comparerMagasinTicket, fonctionAbsente } from '../../lib/rangementPropositionScan';
 
 const F = "'Nunito',sans-serif";
 
@@ -46,7 +47,49 @@ function messageErreurRpc(error) {
   return error?.message || "Action impossible, réessaie.";
 }
 
-function PropositionCard({ p, enCours, erreurAction, onConfirmer, onRefuser, onAssigner, onSuspendre }) {
+// Chantier 244 — bloc « rangement proposé » d'une proposition SANS produit :
+// la fiche (ou la nouvelle fiche) et le format déduits, le garde-fou magasin,
+// et le bouton « Ranger et confirmer » en un appui. Ne s'affiche que si
+// infos_off.ia ET un format lisible sont là (sinon : écran d'avant, inchangé).
+function BlocRangement({ rangement, magasin, etatMagasin, indisponible, enCours, onRanger }) {
+  const alerte = magasin?.alerte === true;
+  let bouton = null;
+  if (!alerte) {
+    if (indisponible || etatMagasin === 'absente') {
+      bouton = { texte: 'Bientôt disponible', actif: false };
+    } else if (etatMagasin === 'chargement') {
+      bouton = { texte: 'Vérification du magasin…', actif: false };
+    } else if (etatMagasin !== 'ok') {
+      bouton = { texte: 'Magasin non vérifié pour le moment', actif: false };
+    } else {
+      bouton = { texte: enCours ? '...' : '✅ Ranger et confirmer', actif: !enCours };
+    }
+  }
+  const format = texteFormat(rangement);
+  return (
+    <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, background: '#F0F7FF' }}>
+      <div style={{ fontFamily: F, fontWeight: 900, fontSize: 13, color: '#1a1a1a' }}>
+        {rangement.mode === 'fiche'
+          ? <>Rangement proposé : {rangement.nomFiche}</>
+          : <>Nouvelle fiche proposée : {rangement.nomGenerique} <span style={{ fontWeight: 700, color: '#666' }}>({rangement.rayon})</span></>}
+      </div>
+      {format && <div style={{ fontFamily: F, fontSize: 12.5, color: '#444', marginTop: 3 }}>{format}</div>}
+      {alerte && (
+        <div style={{ fontFamily: F, fontSize: 12, fontWeight: 800, color: '#B8860B', marginTop: 8, lineHeight: 1.4 }}>
+          ⚠️ Magasin à vérifier : ticket lu « {magasin.texteLu} », rattaché à « {magasin.texteRattache} »
+        </div>
+      )}
+      {bouton && (
+        <button onClick={bouton.actif ? onRanger : undefined} disabled={!bouton.actif}
+          style={{ width: '100%', padding: 10, marginTop: 10, borderRadius: 8, border: 'none', background: bouton.actif ? '#00B341' : '#ccc', color: '#fff', fontFamily: F, fontWeight: 900, fontSize: 14, cursor: bouton.actif ? 'pointer' : 'default' }}>
+          {bouton.texte}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PropositionCard({ p, enCours, erreurAction, onConfirmer, onRefuser, onAssigner, onSuspendre, rangement = null, magasin = null, etatMagasin = 'chargement', rangementIndisponible = false, onRanger = null }) {
   // Réutilise le helper d'affichage produit du bout 1 (nomComposeVariante),
   // à partir des colonnes à plat renvoyées par la RPC (elle ne peut pas
   // renvoyer les objets imbriqués marques/produits d'un embed PostgREST
@@ -98,6 +141,11 @@ function PropositionCard({ p, enCours, erreurAction, onConfirmer, onRefuser, onA
         </div>
       </div>
 
+      {aAssigner && rangement && onRanger && (
+        <BlocRangement rangement={rangement} magasin={magasin} etatMagasin={etatMagasin}
+          indisponible={rangementIndisponible} enCours={enCours} onRanger={onRanger} />
+      )}
+
       {/* Chantier 101 — « Changer le produit » : une assignation erronée doit
           pouvoir être reprise. Sans ce bouton, une proposition mal assignée ne
           laissait que Confirmer (donc écrire une fausse liaison) ou Refuser
@@ -108,7 +156,8 @@ function PropositionCard({ p, enCours, erreurAction, onConfirmer, onRefuser, onA
         disabled={enCours}
         style={{ width: '100%', padding: 9, marginTop: 10, borderRadius: 8, border: `1.5px dashed ${aAssigner ? '#0066FF' : '#999'}`, background: 'transparent', color: aAssigner ? '#0066FF' : '#666', fontFamily: F, fontWeight: 800, fontSize: 13, cursor: enCours ? 'default' : 'pointer', opacity: enCours ? 0.6 : 1 }}
       >
-        {aAssigner ? '🔎 Assigner le produit' : '🔄 Changer le produit'}
+        {/* Chantier 244 — avec un rangement proposé, le parcours manuel reste là. */}
+        {aAssigner ? (rangement && onRanger ? '🔎 Choisir un autre produit' : '🔎 Assigner le produit') : '🔄 Changer le produit'}
       </button>
 
       {erreurAction && <div style={{ fontFamily: F, fontSize: 12, color: '#CC0000', marginTop: 8 }}>⚠️ {erreurAction}</div>}
@@ -137,8 +186,63 @@ export default function ValidationScanSheet({ onClose, onCountChange }) {
   // Chantier 214 (143-E) — compte à mettre en pause, et liste des comptes en pause.
   const [suspensionPour, setSuspensionPour] = useState(null);
   const [voirSuspendus, setVoirSuspendus] = useState(false);
+  // Chantier 244 — compléments chargés à part, en tâche de fond (jamais bloquants) :
+  // infos_off et noms (fiche, rayon) pour le rangement proposé, magasin lu / rattaché
+  // pour le garde-fou. etatMagasin : 'chargement' | 'ok' | 'absente' (fonction pas
+  // encore en base) | 'erreur'.
+  const [complements, setComplements] = useState({ infos: new Map(), fiches: new Map(), rayons: new Map(), magasins: new Map() });
+  const [etatMagasin, setEtatMagasin] = useState('chargement');
+  const [rangementIndisponible, setRangementIndisponible] = useState(false);
   const monte = useRef(true);
   useEffect(() => () => { monte.current = false; }, []);
+
+  // Chantier 244 — lectures directes autorisées à l'admin (RLS) + une fonction
+  // de lecture pour le magasin du ticket. Chaque morceau peut échouer seul :
+  // l'écran garde alors son parcours actuel pour les cartes concernées.
+  const chargerComplements = async (liste) => {
+    const sansProduit = (liste || []).filter(p => p && !p.produit_id && p.id);
+    if (sansProduit.length === 0) return;
+    const infos = new Map();
+    try {
+      const { data, error } = await supabase.from('propositions_liaison_scan').select('id, infos_off').in('id', sansProduit.map(p => p.id));
+      if (!error && Array.isArray(data)) data.forEach(r => { if (r?.infos_off && typeof r.infos_off === 'object') infos.set(r.id, r.infos_off); });
+    } catch (e) { console.error('[ValidationScanSheet] infos_off :', e); }
+    const idsFiches = [...new Set([...infos.values()].map(o => o?.ia?.produit_id).filter(x => typeof x === 'string'))];
+    const idsRayons = [...new Set([...infos.values()].map(o => o?.ia?.sous_categorie_id).filter(x => typeof x === 'string'))];
+    const fiches = new Map();
+    const rayons = new Map();
+    try {
+      if (idsFiches.length) {
+        const { data, error } = await supabase.from('produits').select('id, nom_reference, actif').in('id', idsFiches);
+        if (!error && Array.isArray(data)) data.forEach(r => fiches.set(r.id, { nom: r.nom_reference, actif: r.actif }));
+      }
+      if (idsRayons.length) {
+        const { data, error } = await supabase.from('sous_categories').select('id, nom, actif').in('id', idsRayons);
+        if (!error && Array.isArray(data)) data.forEach(r => rayons.set(r.id, { nom: r.nom, actif: r.actif }));
+      }
+    } catch (e) { console.error('[ValidationScanSheet] fiches / rayons :', e); }
+    if (!monte.current) return;
+    setComplements(prev => ({ ...prev, infos, fiches, rayons }));
+    try {
+      const { data, error } = await supabase.rpc('infos_magasin_propositions_scan');
+      if (!monte.current) return;
+      if (error) { setEtatMagasin(fonctionAbsente(error) ? 'absente' : 'erreur'); return; }
+      const magasins = new Map();
+      (Array.isArray(data) ? data : []).forEach(r => magasins.set(r.proposition_id, comparerMagasinTicket(
+        { store: r.store_lu, address: r.adresse_lue },
+        { nom: r.magasin_nom, ville: r.magasin_ville, codePostal: r.magasin_code_postal, enseigne: r.enseigne_nom },
+      )));
+      setComplements(prev => ({ ...prev, magasins }));
+      setEtatMagasin('ok');
+    } catch (e) {
+      console.error('[ValidationScanSheet] magasin du ticket :', e);
+      if (monte.current) setEtatMagasin('erreur');
+    }
+  };
+
+  const rangementDe = (p) => rangementPropose({
+    proposition: p, infosOff: complements.infos.get(p.id), fiches: complements.fiches, rayons: complements.rayons,
+  });
 
   // Chantier 101 — chargement sorti de l'effet pour être rejoué après une
   // assignation (la liste doit alors afficher le vrai nom du produit, sa
@@ -160,6 +264,7 @@ export default function ValidationScanSheet({ onClose, onCountChange }) {
         const liste = Array.isArray(data) ? data : [];
         setPropositions(liste);
         onCountChange?.(liste.length);
+        chargerComplements(liste).catch(e => console.error('[ValidationScanSheet] compléments :', e));
       }
     } catch (e) {
       if (!monte.current) return;
@@ -241,6 +346,42 @@ export default function ValidationScanSheet({ onClose, onCountChange }) {
     }
   };
 
+  // Chantier 244 — « Ranger et confirmer » : UNE fonction de base fait tout
+  // (fiche, marque, variante, assignation, validation) dans une transaction.
+  // Fonction pas encore en base -> « Bientôt disponible », parcours manuel inchangé.
+  const rangerEtConfirmer = async (p, rangement) => {
+    if (!rangement?.format) return;
+    setEnCoursParId(prev => ({ ...prev, [p.id]: true }));
+    setErreurActionParId(prev => ({ ...prev, [p.id]: null }));
+    try {
+      const { error } = await supabase.rpc('ranger_et_valider_proposition_scan', {
+        p_proposition_id: p.id,
+        p_produit_id: rangement.mode === 'fiche' ? rangement.produitId : null,
+        p_nom_generique: rangement.mode === 'nouvelle' ? rangement.nomGenerique : null,
+        p_sous_categorie_id: rangement.mode === 'nouvelle' ? rangement.sousCategorieId : null,
+        p_marque: rangement.marque,
+        p_quantite_nette: rangement.format.quantite_nette,
+        p_unite_quantite: rangement.format.unite_quantite,
+        p_nombre_unites: rangement.format.nombre_unites,
+        p_libelle: rangement.format.libelle,
+      });
+      if (error) {
+        if (fonctionAbsente(error)) { setRangementIndisponible(true); return; }
+        setErreurActionParId(prev => ({ ...prev, [p.id]: messageErreurRpc(error) }));
+        return;
+      }
+      const restantes = propositions.filter(x => x.id !== p.id);
+      setPropositions(restantes);
+      onCountChange?.(restantes.length);
+      afficherMessage(`✓ Rangé et confirmé : « ${p.libelle_ticket || 'cet article'} »`);
+    } catch (e) {
+      console.error('[ValidationScanSheet] ranger_et_valider_proposition_scan :', e);
+      setErreurActionParId(prev => ({ ...prev, [p.id]: 'Action impossible, réessaie.' }));
+    } finally {
+      setEnCoursParId(prev => ({ ...prev, [p.id]: false }));
+    }
+  };
+
   const confirmer = (p) => traiter(p.id, 'valider_proposition_scan', `✓ Liaison créée pour « ${p.libelle_ticket || 'cet article'} »`);
   const refuser = (p) => traiter(p.id, 'refuser_proposition_scan', `Proposition refusée pour « ${p.libelle_ticket || 'cet article'} »`);
 
@@ -278,10 +419,17 @@ export default function ValidationScanSheet({ onClose, onCountChange }) {
           </div>
         )}
 
-        {propositions.map(p => (
+        {propositions.map(p => {
+          const rangement = rangementDe(p);
+          return (
           <LigneErrorBoundary key={p.id}>
             <PropositionCard
               p={p}
+              rangement={rangement}
+              magasin={complements.magasins.get(p.id) ?? null}
+              etatMagasin={etatMagasin}
+              rangementIndisponible={rangementIndisponible}
+              onRanger={rangement ? () => rangerEtConfirmer(p, rangement) : null}
               enCours={!!enCoursParId[p.id]}
               erreurAction={erreurActionParId[p.id]}
               onConfirmer={() => confirmer(p)}
@@ -290,7 +438,8 @@ export default function ValidationScanSheet({ onClose, onCountChange }) {
               onSuspendre={() => setSuspensionPour({ id: p.propose_par, pseudo: p.propose_par_pseudo })}
             />
           </LigneErrorBoundary>
-        ))}
+          );
+        })}
       </div>
 
       {/* Chantier 101 — même recherche produit + choix de variante que la

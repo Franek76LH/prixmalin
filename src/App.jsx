@@ -9854,7 +9854,9 @@ export default function App() {
   // plus étroit qu'un rôle admin générique, pour rester invisible même si
   // d'autres comptes admin existent un jour). Dérivé de la session à chaque
   // rendu, jamais mis en cache localement.
-  const estFrancois = session?.user?.email === 'francois.pimor@gmail.com';
+  // Chantier 245 — comparaison par identifiant du compte (le même, vérifié en
+  // base le 06/12) : l'adresse personnelle n'est plus dans le code envoyé.
+  const estFrancois = session?.user?.id === '45bbebbd-c95c-4fda-8206-b6938505cbdd';
   // Chantier 115 — table `enseignes` chargée dès la connexion (lecture réservée
   // aux comptes authentifiés) pour que storeIdFromName la connaisse partout.
   // Jamais bloquant : échec = liste en dur.
