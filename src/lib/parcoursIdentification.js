@@ -19,6 +19,7 @@
 // options :
 //   attendre(ms) : pause du ✓ animé (1 s) — injectable pour les tests.
 //   journal      : console par défaut ([C119] refus — <ean> — <ligne>).
+import { ligneRessembleAuProduit } from './ressemblanceLigne';
 import {
   estAIdentifier, trierLignesTicket, prixArticle, titreLigneInconnue,
   rechercherScanLigne, ecrireScanLigne, annulerScanLigne, ligneApresAnnulation,
@@ -52,8 +53,12 @@ export const AVERTISSEMENT_AUCUNE_INFO = 'Produit inconnu partout. Vérifie que 
 // on avertit, on n'interdit pas — une abréviation de caisse peut être très
 // éloignée du vrai nom. Rien à comparer : on se tait (une absence n'est pas
 // un désaccord).
-export function avertissementLigneDifferente(texteCaisse, fiche) {
+export function avertissementLigneDifferente(texteCaisse, fiche, texteLecteur = null) {
   if (!fiche || !divergenceAssociation({ libelleTicket: texteCaisse, nomProduit: fiche.nom, marque: fiche.marque })) return null;
+  // Chantier 256 — textes de caisse abrégés ou étrangers (« POLPA », « CONCE.TOM ») :
+  // on lit aussi le nom compris par le lecteur, et on accepte un mot qui en
+  // commence un autre. Le code-barres scanné, lui, ne ment pas.
+  if (ligneRessembleAuProduit([texteCaisse, texteLecteur], `${fiche.nom || ''} ${fiche.marque || ''}`)) return null;
   return `Ce produit ne ressemble pas à la ligne du ticket « ${String(texteCaisse).trim()} ». Vérifie bien avant de confirmer.`;
 }
 

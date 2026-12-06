@@ -233,7 +233,7 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
     const aucuneInfo = doubleLectureRequise(e.recherche);
     const relu = aucuneInfo && e.doubleLecture?.relu === true;
     // Chantier 142 — produit sans rapport apparent avec la ligne du ticket.
-    const ligneDifferente = aucuneInfo ? null : avertissementLigneDifferente(p.texteCaisse(), f);
+    const ligneDifferente = aucuneInfo ? null : avertissementLigneDifferente(p.texteCaisse(), f, e.ligne?.libelle_brut || null);
     corps = (
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <PhotoVerification key={e.recherche?.code || 'x'} urlOff={f.photoOff} />
