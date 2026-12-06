@@ -64,6 +64,8 @@ import EcranMoi from "./components/v2/EcranMoi";
 import EnTete from "./components/v2/EnTete";
 import BasculeCourses from "./components/v2/BasculeCourses";
 import EcranFinCourses from "./components/v2/EcranFinCourses";
+import QuestionnaireRetours from "./components/v2/QuestionnaireRetours";
+import { CATEGORIE_QUESTIONNAIRE, messageQuestionnaire, questionnaireDejaTraite, marquerQuestionnaireTraite } from "./lib/questionnaireRetours";
 import { demoDemandee, SESSION_DEMO_BILAN, LISTE_DEMO_BILAN } from "./lib/demoBilanCourses";
 import { chercherProduitParCodeBarres } from "./lib/rechercheCodeBarres";
 import { lireRetourLien, verifierNouveauMotDePasse, emailPlausible, messageErreurMotDePasse, traduireErreurConnexion } from "./lib/motDePasseCore";
@@ -5660,7 +5662,7 @@ function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites
 }
 
 // ── PRICES TAB ────────────────────────────────────────────────────────────────
-function PricesTab({ onAnnulerScanAuto = null, coursesActives = null, onRattacherCourses = null, priceDB, setPriceDB, archives, updateArchive, onTicketValidated, onCreateArchive, userId, produitsRef = [], autoOpenCamera = false, onAutoOpenConsumed, autoResumeScan = false, onAutoResumeConsumed, initialScanResult = null, onInitialScanConsumed, hideActions = false, coreActifGlobal = false, estFrancois = false, magasinSession = null, onImportSession, onScanSessionFerme, onCompleterTicket = null, onVoirTicketExistant = null, notifierPoints = false, onEchecEcritureCore = null }) {
+function PricesTab({ onAnnulerScanAuto = null, coursesActives = null, onRattacherCourses = null, priceDB, setPriceDB, archives, updateArchive, onTicketValidated, onCreateArchive, userId, produitsRef = [], autoOpenCamera = false, onAutoOpenConsumed, autoResumeScan = false, onAutoResumeConsumed, initialScanResult = null, onInitialScanConsumed, hideActions = false, coreActifGlobal = false, estFrancois = false, magasinSession = null, onImportSession, onScanSessionFerme, onCompleterTicket = null, onVoirTicketExistant = null, notifierPoints = false, onEchecEcritureCore = null, onTicketEnregistre = null }) {
   const [showImport,    setShowImport]    = useState(false);
   const [capturedResult] = useState(initialScanResult);
   // Chantier 160 — scan ouvert directement (bouton Scanner, « Je passe en
@@ -5893,6 +5895,9 @@ function PricesTab({ onAnnulerScanAuto = null, coursesActives = null, onRattache
       : '';
     // Chantier 139 — le merci communautaire remplace « N prix importés ».
     showToast(`✓ ${merciApresScan(entries.length)}${savingMsg}`);
+    // Chantier 249 — ticket bien enregistré : le questionnaire « ton avis »
+    // pourra s'ouvrir (une seule fois par compte, décidé à la racine).
+    onTicketEnregistre?.();
     if (bilanCore?.niveau === NIVEAU_INFO && bilanCore.detail) {
       const action = bilanCore.conseilCodeBarres && onCompleterTicket ? { libelle: 'Scanner maintenant', onAction: onCompleterTicket } : null;
       setTimeout(() => showToast(`${bilanCore.conseilCodeBarres ? '' : 'ℹ️ '}${bilanCore.detail}`, true, true, action), 2600);
@@ -10465,6 +10470,9 @@ export default function App() {
   // ajouté aux favoris sans action explicite.
   const [propositionFavoris, setPropositionFavoris] = useState(null);
   const [pseudo,        setPseudo]        = useState(null);
+  // Chantier 249 — questionnaire « ton avis » : demandé après un ticket
+  // enregistré, affiché quand plus aucune autre fenêtre n'est ouverte.
+  const [questionnaireDemande, setQuestionnaireDemande] = useState(false);
   const [cguAcceptedAt, setCguAcceptedAt] = useState(undefined);
   const [profileMap, setProfileMap] = useState({});
 
@@ -12137,7 +12145,7 @@ export default function App() {
           {loaded && tab==="compare"   && <CompareTab liaisonsProposees={liaisonsProposees} onRelier={relierArticle}   items={itemsAAcheter} nbDejaPris={items.length - itemsAAcheter.length} priceDB={priceDB} onValidate={handleValidate} setTab={setTab} searchRadius={searchRadius} setSearchRadius={setSearchRadius} userPos={userPos} setUserPos={setUserPos} zoneLabel={zoneLabel} setZoneLabel={setZoneLabel} zonePrete={zonePrete} userId={session?.user?.id} isAdmin={isAdmin} modeCoreActif={modeCoreActif} coreActifGlobal={coreActifGlobal} categorieMagasin={categorieMagasin} setCategorieMagasin={setCategorieChoix} categorieAuto={categorieChoix === null} sessionCoursesAccessible={sessionCoursesAccessible}/>}
           {loaded && tab==="prices"    && <PricesTab    onAnnulerScanAuto={()=>revenirA(ecranRetour("prices", originesEcran) || "home")}
             coursesActives={!scanCaisse && !scanSepare && sessionCoursesAccessible && sessionCoursesActive?.id ? { sessionId: sessionCoursesActive.id, magasin: sessionCoursesActive.magasin } : null}
-            onRattacherCourses={(promesse)=>{ const id = sessionCoursesActive?.id; if (id) rattacherTicketScanSession(promesse, { sessionId: id }); }} priceDB={priceDB} setPriceDB={savePriceDB} archives={archives} updateArchive={updateArchive} coreActifGlobal={coreActifGlobal} estFrancois={estFrancois} userId={session?.user?.id} autoOpenCamera={autoOpenCamera} onAutoOpenConsumed={()=>setAutoOpenCamera(false)} autoResumeScan={autoResumeScan} onAutoResumeConsumed={()=>setAutoResumeScan(false)} initialScanResult={autoImportResult} onInitialScanConsumed={()=>setAutoImportResult(null)} magasinSession={scanCaisse?.magasin ?? null} onImportSession={rattacherTicketScanSession} onScanSessionFerme={()=>definirScanCaisse(null)} onCompleterTicket={scanApresTicketAccessible ? completerDernierTicket : null} onVoirTicketExistant={()=>setTab("archive")} notifierPoints={profilVisible} onEchecEcritureCore={setEchecEcritureCore} onTicketValidated={(id,store)=>{ setScanSepare(false); setShowRating({id,store}); }} onCreateArchive={async newArc=>{
+            onRattacherCourses={(promesse)=>{ const id = sessionCoursesActive?.id; if (id) rattacherTicketScanSession(promesse, { sessionId: id }); }} priceDB={priceDB} setPriceDB={savePriceDB} archives={archives} updateArchive={updateArchive} coreActifGlobal={coreActifGlobal} estFrancois={estFrancois} userId={session?.user?.id} autoOpenCamera={autoOpenCamera} onAutoOpenConsumed={()=>setAutoOpenCamera(false)} autoResumeScan={autoResumeScan} onAutoResumeConsumed={()=>setAutoResumeScan(false)} initialScanResult={autoImportResult} onInitialScanConsumed={()=>setAutoImportResult(null)} magasinSession={scanCaisse?.magasin ?? null} onImportSession={rattacherTicketScanSession} onScanSessionFerme={()=>definirScanCaisse(null)} onCompleterTicket={scanApresTicketAccessible ? completerDernierTicket : null} onTicketEnregistre={()=>{ if (!questionnaireDejaTraite(session?.user?.id)) setTimeout(() => setQuestionnaireDemande(true), 5000); }} onVoirTicketExistant={()=>setTab("archive")} notifierPoints={profilVisible} onEchecEcritureCore={setEchecEcritureCore} onTicketValidated={(id,store)=>{ setScanSepare(false); setShowRating({id,store}); }} onCreateArchive={async newArc=>{
             const {id:_id,...rest}=newArc;
             const {data,error}=await supabase.from('archives').insert({...rest,user_id:session?.user?.id}).select('id').single();
             // Chantier 112 — le résultat est RENVOYÉ : l'appelant doit pouvoir
@@ -12388,6 +12396,24 @@ export default function App() {
           <ProductPickerSheet produit={ficheScannee.produit} varianteInitiale={ficheScannee.varianteId}
             categoryPresentation={getCategoryPresentation({})} items={items} onAdd={addItem}
             onClose={()=>setFicheScannee(null)} />
+        )}
+        {/* Chantier 249 — questionnaire « ton avis », une fois par compte, après
+            un ticket, quand aucune autre fenêtre du parcours n'est ouverte. */}
+        {questionnaireDemande && !finCourses && !bilanApresTicket && !bilanCourses && !showRating && !rapprochementCourses && verifCourses.length === 0 && !propositionFavoris && !showHistoriqueTickets && (
+          <QuestionnaireRetours
+            onEnvoyer={async (reponses, phrase) => {
+              const uid = session?.user?.id;
+              if (!uid) return false;
+              const { error } = await supabase.from('feedback').insert({ user_id: uid, pseudo, categorie: CATEGORIE_QUESTIONNAIRE, message: messageQuestionnaire(reponses, phrase) });
+              if (error) { console.error('[249] questionnaire', error); return false; }
+              marquerQuestionnaireTraite(uid, 'repondu');
+              return true;
+            }}
+            onNonMerci={() => {
+              const uid = session?.user?.id;
+              if (!questionnaireDejaTraite(uid)) marquerQuestionnaireTraite(uid, 'refuse');
+              setQuestionnaireDemande(false);
+            }} />
         )}
         {/* Chantier 163 — écran unique de fin de courses. */}
         {finCourses && sessionCoursesActive && (
