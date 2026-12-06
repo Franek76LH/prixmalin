@@ -65,6 +65,7 @@ import EnTete from "./components/v2/EnTete";
 import BasculeCourses from "./components/v2/BasculeCourses";
 import EcranFinCourses from "./components/v2/EcranFinCourses";
 import QuestionnaireRetours from "./components/v2/QuestionnaireRetours";
+import { emailValideOuVide, messageAvecReponse } from "./lib/contactReponse";
 import { CATEGORIE_QUESTIONNAIRE, messageQuestionnaire, questionnaireDejaTraite, marquerQuestionnaireTraite } from "./lib/questionnaireRetours";
 import { demoDemandee, SESSION_DEMO_BILAN, LISTE_DEMO_BILAN } from "./lib/demoBilanCourses";
 import { chercherProduitParCodeBarres } from "./lib/rechercheCodeBarres";
@@ -1319,15 +1320,18 @@ function FaqSheet({ userId, pseudo, onClose }) {
   const [feedbackLoading,   setFeedbackLoading]   = useState(false);
   const [feedbackError,     setFeedbackError]     = useState('');
   const [feedbackSuccess,   setFeedbackSuccess]   = useState(false);
+  // Chantier 251 — adresse facultative pour pouvoir répondre.
+  const [feedbackEmail,     setFeedbackEmail]     = useState('');
   const handleFeedback = async () => {
     if (!feedbackMessage.trim()) return;
+    if (!emailValideOuVide(feedbackEmail)) { setFeedbackError("Cette adresse e-mail ne semble pas correcte (ou laisse la case vide)."); return; }
     setFeedbackLoading(true); setFeedbackError('');
-    const { error } = await supabase.from('feedback').insert({ user_id:userId, pseudo, categorie:feedbackCategorie, message:feedbackMessage.trim() });
+    const { error } = await supabase.from('feedback').insert({ user_id:userId, pseudo, categorie:feedbackCategorie, message:messageAvecReponse(feedbackMessage, feedbackEmail) });
     if (error) {
       setFeedbackError("Erreur lors de l'envoi, réessaie.");
     } else {
       setFeedbackSuccess(true);
-      setTimeout(() => { setShowFeedback(false); setFeedbackSuccess(false); setFeedbackMessage(''); setFeedbackCategorie('bug'); }, 2000);
+      setTimeout(() => { setShowFeedback(false); setFeedbackSuccess(false); setFeedbackMessage(''); setFeedbackEmail(''); setFeedbackCategorie('bug'); }, 2000);
     }
     setFeedbackLoading(false);
   };
@@ -1359,9 +1363,14 @@ function FaqSheet({ userId, pseudo, onClose }) {
                   <option value="autre">💬 Autre</option>
                 </select>
                 <textarea value={feedbackMessage} onChange={e=>setFeedbackMessage(e.target.value)} placeholder="Décris ton problème ou ta suggestion…" rows={4} style={{ width:"100%", padding:"10px 12px", borderRadius:10, border:`1.5px solid ${feedbackMessage?C.blue:C.grayLight}`, fontFamily:F, fontSize:14, color:C.text, outline:"none", resize:"none", boxSizing:"border-box", marginBottom:10 }}/>
+                {/* Chantier 251 — pour pouvoir répondre : facultatif, et dit clairement. */}
+                <div style={{ fontFamily:F, fontSize:13, fontWeight:800, color:C.text, marginBottom:4 }}>Tu veux une réponse ?</div>
+                <div style={{ fontFamily:F, fontSize:12, color:C.gray, lineHeight:1.4, marginBottom:6 }}>Laisse ton adresse e-mail : sans elle, on lit ton message mais on ne peut pas te répondre. Elle ne sert qu'à ça.</div>
+                <input type="email" inputMode="email" autoComplete="email" value={feedbackEmail} onChange={e=>setFeedbackEmail(e.target.value)} placeholder="ton.adresse@exemple.fr (facultatif)"
+                  style={{ width:"100%", padding:"10px 12px", borderRadius:10, border:`1.5px solid ${feedbackEmail?C.blue:C.grayLight}`, fontFamily:F, fontSize:16, color:C.text, outline:"none", boxSizing:"border-box", marginBottom:10, background:"#fff" }}/>
                 {feedbackError && <div style={{ fontFamily:F, fontSize:12, color:"#CC0000", fontWeight:700, marginBottom:8 }}>⚠️ {feedbackError}</div>}
                 <div style={{ display:"flex", gap:8 }}>
-                  <button onClick={()=>{ setShowFeedback(false); setFeedbackMessage(''); setFeedbackError(''); setFeedbackCategorie('bug'); }} style={{ flex:1, padding:"12px", border:`1px solid ${C.grayLight}`, borderRadius:10, background:"#fff", fontFamily:F, fontWeight:800, fontSize:14, color:C.gray, cursor:"pointer" }}>Annuler</button>
+                  <button onClick={()=>{ setShowFeedback(false); setFeedbackMessage(''); setFeedbackEmail(''); setFeedbackError(''); setFeedbackCategorie('bug'); }} style={{ flex:1, padding:"12px", border:`1px solid ${C.grayLight}`, borderRadius:10, background:"#fff", fontFamily:F, fontWeight:800, fontSize:14, color:C.gray, cursor:"pointer" }}>Annuler</button>
                   <button onClick={handleFeedback} disabled={feedbackLoading||!feedbackMessage.trim()} style={{ flex:2, padding:"12px", border:"none", borderRadius:10, background:feedbackLoading||!feedbackMessage.trim()?C.grayLight:C.blue, fontFamily:F, fontWeight:900, fontSize:14, color:feedbackLoading||!feedbackMessage.trim()?C.gray:"#fff", cursor:feedbackLoading||!feedbackMessage.trim()?"default":"pointer" }}>
                     {feedbackLoading ? "…" : "Envoyer"}
                   </button>
