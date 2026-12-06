@@ -188,3 +188,36 @@ describe('chantier 183 — ajouts en rayon reliés au catalogue', () => {
     expect(b.totalEnPlus).toBe(3);
   });
 });
+
+describe('chantier 248 — ticket sans aucun article reconnu', () => {
+  const inconnue = (libelle, pu = 1) => ({ produit_id: null, libelle, quantite: 1, prix_unitaire: pu });
+  it('cas de Vero : 1 article en liste, 13 lignes inconnues → message encourageant', async () => {
+    const { messageRienReconnu } = await import('./bilanFinCoursesCore');
+    const lignes = Array.from({ length: 13 }, (_, i) => inconnue('LIGNE ' + i));
+    const bilan = construireBilanFin({ articles: [art('1', 'Lait')], lignesTicket: lignes });
+    const m = messageRienReconnu(bilan);
+    expect(m).not.toBeNull();
+    expect(m.texte).toContain('tes 13 prix sont notés');
+    expect(m.titreLignes).toBe('Ton ticket (13)');
+    expect(m.bouton).toBe('Scanner les codes-barres');
+  });
+  it('une seule ligne → singulier', async () => {
+    const { messageRienReconnu } = await import('./bilanFinCoursesCore');
+    const m = messageRienReconnu(construireBilanFin({ articles: [], lignesTicket: [inconnue('X')] }));
+    expect(m.texte).toContain('ton prix est noté');
+    expect(m.bouton).toBe('Scanner le code-barres');
+  });
+  it('au moins un article retrouvé ou acheté en plus → pas de message', async () => {
+    const { messageRienReconnu } = await import('./bilanFinCoursesCore');
+    const b1 = construireBilanFin({ articles: [art('1', 'Pâtes', { produit: 'pates' })], lignesTicket: [ligne('pates', null, 1, 1), inconnue('X')] });
+    expect(messageRienReconnu(b1)).toBeNull();
+    const b2 = construireBilanFin({ articles: [], lignesTicket: [ligne('riz', null, 1, 1), inconnue('X')] });
+    expect(messageRienReconnu(b2)).toBeNull();
+  });
+  it('sans ticket, ou ticket sans ligne inconnue → pas de message', async () => {
+    const { messageRienReconnu } = await import('./bilanFinCoursesCore');
+    expect(messageRienReconnu(construireBilanFin({ articles: [art('1', 'Lait')] }))).toBeNull();
+    expect(messageRienReconnu(construireBilanFin({ articles: [art('1', 'Lait')], lignesTicket: [] }))).toBeNull();
+    expect(messageRienReconnu(null)).toBeNull();
+  });
+});

@@ -6,7 +6,7 @@
 // (y compris la pastille d'administration, qui couvrait la croix).
 import { useMemo, useState } from 'react';
 import { T } from './theme';
-import { construireBilanFin, planClotureListe } from '../../lib/bilanFinCoursesCore';
+import { construireBilanFin, planClotureListe, messageRienReconnu, SOUS_LIGNE_INCONNUE } from '../../lib/bilanFinCoursesCore';
 import CarteNutriCaddie from './CarteNutriCaddie';
 import { useFermerParRetour } from '../../lib/retourFeuilles';
 
@@ -49,7 +49,7 @@ function Ligne({ gauche, sous = null, droite = null, avant = null }) {
 
 // `demo` : courses fictives (adresse « ?demo=bilan ») — « Terminer » n'écrit
 // rien et montre ce que l'app AURAIT fait dans Ma liste.
-export default function EcranFinCourses({ session, items = [], onTerminer, onPlusTard, onScannerTicket = null, demo = false }) {
+export default function EcranFinCourses({ session, items = [], onTerminer, onPlusTard, onScannerTicket = null, onScannerCodesBarres = null, demo = false }) {
   useFermerParRetour(onPlusTard); // Chantier 190 — le retour du téléphone ferme la fenêtre
   const [resultatDemo, setResultatDemo] = useState(null);
   const [decisions, setDecisions] = useState({});
@@ -63,6 +63,8 @@ export default function EcranFinCourses({ session, items = [], onTerminer, onPlu
     articles: session?.articles, lignesTicket: session?.ticket_lignes ?? null, quantitesListe, decisions,
   }), [session, quantitesListe, decisions]);
 
+  // Chantier 248 — aucun article du ticket reconnu : message encourageant.
+  const rienReconnu = messageRienReconnu(bilan);
   const magasin = session?.magasin?.nom;
   const totalReel = session?.ticket_total_reel;
   const estGarde = (r) => garder[r.cle] ?? gardeParDefaut(r);
@@ -120,6 +122,19 @@ export default function EcranFinCourses({ session, items = [], onTerminer, onPlu
           <button onClick={onScannerTicket} style={{ width: '100%', marginBottom: 12, padding: '12px 14px', border: `1.5px solid ${T.trait}`, borderRadius: 14, background: T.carte, fontFamily: T.police, fontWeight: 900, fontSize: 14, color: T.texte, cursor: 'pointer', textAlign: 'left' }}>
             🧾 Scanner mon ticket d'abord <span style={{ fontWeight: 700, color: T.texteDoux }}>— pour vérifier ce qui a été acheté</span>
           </button>
+        )}
+
+        {rienReconnu && (
+          <div style={{ background: T.vertPale, borderRadius: 16, padding: '14px 14px', marginBottom: 12 }}>
+            <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 16, color: T.vert, marginBottom: 6 }}>{rienReconnu.titre}</div>
+            <div style={{ fontFamily: T.police, fontSize: 14, color: T.texte, lineHeight: 1.45, marginBottom: 8 }}>{rienReconnu.texte}</div>
+            <div style={{ fontFamily: T.police, fontSize: 14, fontWeight: 800, color: T.texte, lineHeight: 1.45 }}>{rienReconnu.conseil}</div>
+            {onScannerCodesBarres && !demo && (
+              <button onClick={onScannerCodesBarres} style={{ width: '100%', marginTop: 12, padding: '12px 14px', border: 'none', borderRadius: 12, background: T.vert, color: '#fff', fontFamily: T.police, fontWeight: 900, fontSize: 14.5, cursor: 'pointer' }}>
+                📷 {rienReconnu.bouton}
+              </button>
+            )}
+          </div>
         )}
 
         {bilan.retrouves.length > 0 && (
@@ -181,7 +196,9 @@ export default function EcranFinCourses({ session, items = [], onTerminer, onPlu
           <div style={{ background: T.carte, borderRadius: 16, marginBottom: 12, boxShadow: T.ombre, overflow: 'hidden' }}>
             <button onClick={() => setVoirVerif(v => !v)} aria-expanded={voirVerif} style={{ width: '100%', border: 'none', background: 'none', padding: 14, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', textAlign: 'left' }}>
               <span style={{ flex: 1, fontFamily: T.police, fontWeight: 900, fontSize: 15, color: T.texte }}>
-                ? À vérifier ({bilan.aVerifier.length + bilan.nonReconnues.length}) <span style={{ fontWeight: 700, fontSize: 12.5, color: T.texteDoux }}>— facultatif</span>
+                {rienReconnu && bilan.aVerifier.length === 0
+                  ? rienReconnu.titreLignes
+                  : <>? À vérifier ({bilan.aVerifier.length + bilan.nonReconnues.length}) <span style={{ fontWeight: 700, fontSize: 12.5, color: T.texteDoux }}>— facultatif</span></>}
               </span>
               <span style={{ color: T.texteLeger, fontSize: 14 }}>{voirVerif ? '▾' : '▸'}</span>
             </button>
@@ -199,7 +216,7 @@ export default function EcranFinCourses({ session, items = [], onTerminer, onPlu
                     )} />
                 ))}
                 {bilan.nonReconnues.map((n, i) => (
-                  <Ligne key={`n${i}`} gauche={n.libelle} sous="ligne du ticket non reconnue" droite={euros(n.montant)} />
+                  <Ligne key={`n${i}`} gauche={n.libelle} sous={SOUS_LIGNE_INCONNUE} droite={euros(n.montant)} />
                 ))}
               </div>
             )}

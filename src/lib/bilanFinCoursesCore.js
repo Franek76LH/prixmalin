@@ -192,3 +192,34 @@ export function planClotureListe({ articles, bilan, quantitesListe = {}, garder 
   }
   return { majQuantite, supprimer };
 }
+
+// Chantier 248 — ticket rattaché dont AUCUNE ligne n'est reconnue (Vero, 29/11 :
+// 0 sur 13). L'écran de fin de courses n'affichait que « À vérifier (13) » et
+// « ligne du ticket non reconnue » × 13 : une impression d'échec, alors que
+// le ticket ET ses prix sont bien enregistrés. On le dit, on explique que
+// c'est normal (PrixMalin ne connaît pas encore ces produits) et on propose le
+// seul geste utile : scanner les codes-barres. Rien n'est promis qu'on ne
+// tienne pas (pas de « reconnu tout seul la prochaine fois » : un code-barres
+// scanné peut encore attendre une validation).
+// Renvoie null quand le message n'a pas lieu d'être.
+export function messageRienReconnu(bilan) {
+  if (!bilan?.avecTicket) return null;
+  const n = (bilan.nonReconnues || []).length;
+  if (n === 0) return null;
+  if ((bilan.retrouves || []).some(r => !r.incertain) || (bilan.enPlus || []).length > 0) return null;
+  return {
+    titre: '🎉 Ton ticket est bien enregistré !',
+    texte: n === 1
+      ? 'Merci, ton prix est noté. PrixMalin ne connaît pas encore ce produit : c\'est normal, il apprend avec toi.'
+      : `Merci, tes ${n} prix sont notés. PrixMalin ne connaît pas encore ces produits : c'est normal, il apprend avec toi.`,
+    conseil: n === 1
+      ? '📷 Scanne son code-barres : PrixMalin saura le reconnaître et te dira où il est moins cher.'
+      : '📷 Scanne leurs codes-barres : PrixMalin saura les reconnaître et te dira où ils sont moins chers.',
+    bouton: n === 1 ? 'Scanner le code-barres' : 'Scanner les codes-barres',
+    titreLignes: `Ton ticket (${n})`,
+  };
+}
+
+// Chantier 248 — mot affiché sous une ligne du ticket sans produit : on ne dit
+// plus « non reconnue » (sonne comme une erreur), mais ce qui est vrai.
+export const SOUS_LIGNE_INCONNUE = 'pas encore connu de PrixMalin';

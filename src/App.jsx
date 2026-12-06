@@ -12394,6 +12394,7 @@ export default function App() {
           <EcranFinCourses session={sessionCoursesActive} items={items}
             onPlusTard={()=>setFinCourses(false)}
             onScannerTicket={()=>{ setFinCourses(false); setCaisseCourses(true); }}
+            onScannerCodesBarres={scanApresTicketAccessible ? ()=>{ setFinCourses(false); completerDernierTicket(); } : null}
             onTerminer={({ bilan, plan }) => executerClotureCourses('bilan', { plan, bilanFin: bilan })} />
         )}
         {clotureCourses === 'confirmation' && sessionCoursesActive && (() => {
