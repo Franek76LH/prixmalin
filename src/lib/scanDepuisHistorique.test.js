@@ -595,3 +595,77 @@ describe('chantier 254 — lot annoncé par le ticket', () => {
     expect(d.varianteLot).not.toHaveBeenCalled();
   });
 });
+
+import { lotPourOff, quantiteOff } from './lotTicket';
+
+describe('chantier 257 — lot annoncé par le ticket, produit inconnu de l\'app', () => {
+  const LIGNE = { id: 'l-creme', libelle_ticket: '4*3X20CL CREME UHT 3', statut_validation_produit: 'non_valide', produit_id: null };
+  const OFF_UNITE = { product_name: 'Crème légère', brands: 'Carrefour', quantity: '20 cl', product_quantity: '200', product_quantity_unit: 'ml' };
+  const depsInconnu = (off, extra = {}) => ({
+    chercherVarianteParCode: vi.fn().mockResolvedValue({ connu: false, variante: null }),
+    chercherOff: vi.fn().mockResolvedValue(off),
+    creerDepuisCode: vi.fn().mockResolvedValue({ data: { succes: true, produit_id: 'p-creme', variante_produit_id: 'v-20cl' } }),
+    relier: vi.fn().mockResolvedValue({ data: { succes: true } }),
+    varianteLot: vi.fn().mockResolvedValue('v-3x20cl'),
+    ...extra,
+  });
+
+  it('quantiteOff lit le nombre + unité, sinon le texte', () => {
+    expect(quantiteOff(OFF_UNITE)).toEqual({ quantite: 200, unite: 'ml' });
+    expect(quantiteOff({ quantity: '400 g' })).toEqual({ quantite: 400, unite: 'g' });
+    expect(quantiteOff({ quantity: '400' })).toBeNull();
+    expect(quantiteOff({})).toBeNull();
+  });
+  it('lotPourOff : OFF donne une unité -> lot ; OFF donne le total ou rien -> null (la base sait déjà faire)', () => {
+    expect(lotPourOff('4*3X400G POLPA FINE', { quantity: '400 g' })).toMatchObject({ n: 3, libelle: 'Lot de 3 × 400 g' });
+    expect(lotPourOff('4*3X400G POLPA FINE', { quantity: '3 x 400 g', product_quantity: '1200', product_quantity_unit: 'g' })).toBeNull();
+    expect(lotPourOff('4*3X400G POLPA FINE', {})).toBeNull();
+    expect(lotPourOff('4*400G POLPA', { quantity: '400 g' })).toBeNull();
+  });
+  it('cas réel (crème, 06/12) : fiche « Lot de 3 × 20 cl », création à l\'unité puis prix rangé sur le lot', async () => {
+    const d = depsInconnu(OFF_UNITE);
+    const r = await rechercher254({ ligne: LIGNE, codeBrut: '3560070000000', deps: d });
+    expect(r.lot).toMatchObject({ n: 3, actif: true, formatUnite: '20 cl' });
+    expect(r.fiche.format).toBe('Lot de 3 × 20 cl');
+    const w = await ecrire254({ ligne: LIGNE, recherche: r, deps: d });
+    expect(d.creerDepuisCode).toHaveBeenCalledTimes(1);
+    expect(d.varianteLot).toHaveBeenCalledWith({ varianteId: 'v-20cl', n: 3 });
+    expect(d.relier).toHaveBeenCalledWith(expect.objectContaining({ ligneId: 'l-creme', produitId: 'p-creme', varianteId: 'v-3x20cl' }));
+    expect(w).toMatchObject({ statut: SCAN_CREE, ecrit: true, varianteId: 'v-3x20cl', lot: true });
+  });
+  it('« Non, une seule boîte » : création à l\'unité, rien d\'autre', async () => {
+    const d = depsInconnu(OFF_UNITE);
+    const r = await rechercher254({ ligne: LIGNE, codeBrut: '3560070000000', deps: d });
+    const w = await ecrire254({ ligne: LIGNE, recherche: { ...r, lot: { ...r.lot, actif: false } }, deps: d });
+    expect(d.varianteLot).not.toHaveBeenCalled();
+    expect(d.relier).not.toHaveBeenCalled();
+    expect(w).toMatchObject({ statut: SCAN_CREE, varianteId: 'v-20cl', lot: false });
+  });
+  it('lot introuvable, base en panne ou rattachement refusé : on reste sur l\'unité créée, sans erreur', async () => {
+    const cas = [
+      { varianteLot: vi.fn().mockResolvedValue(null) },
+      { varianteLot: vi.fn().mockRejectedValue(new Error('x')) },
+      { relier: vi.fn().mockResolvedValue({ data: { succes: false } }) },
+      { relier: vi.fn().mockRejectedValue(new Error('x')) },
+    ];
+    for (const extra of cas) {
+      const d = depsInconnu(OFF_UNITE, extra);
+      const r = await rechercher254({ ligne: LIGNE, codeBrut: '3560070000000', deps: d });
+      const w = await ecrire254({ ligne: LIGNE, recherche: r, deps: d });
+      expect(w).toMatchObject({ statut: SCAN_CREE, ecrit: true, varianteId: 'v-20cl', lot: false });
+    }
+  });
+  it('OFF donne déjà le total : pas de question, la base fait le lot toute seule', async () => {
+    const d = depsInconnu({ quantity: '3 x 20 cl', product_quantity: '600', product_quantity_unit: 'ml' });
+    const r = await rechercher254({ ligne: LIGNE, codeBrut: '3560070000000', deps: d });
+    expect(r.lot).toBeUndefined();
+    await ecrire254({ ligne: LIGNE, recherche: r, deps: d });
+    expect(d.varianteLot).not.toHaveBeenCalled();
+  });
+  it('code devenu connu entre-temps : pas de lot forcé', async () => {
+    const d = depsInconnu(OFF_UNITE, { creerDepuisCode: vi.fn().mockResolvedValue({ data: { succes: true, deja_connu: true, produit_id: 'p', variante_produit_id: 'v' } }) });
+    const r = await rechercher254({ ligne: LIGNE, codeBrut: '3560070000000', deps: d });
+    await ecrire254({ ligne: LIGNE, recherche: r, deps: d });
+    expect(d.varianteLot).not.toHaveBeenCalled();
+  });
+});

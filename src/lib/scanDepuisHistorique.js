@@ -1,4 +1,4 @@
-import { lotPourVariante } from './lotTicket';
+import { lotPourVariante, lotPourOff } from './lotTicket';
 // Chantier 118 — Ticket en attente + scan de code-barres depuis l'historique
 // (flux « zéro saisie »). SHADOW.
 //
@@ -468,7 +468,14 @@ export async function rechercherScanLigne({ ligne, codeBrut, deps, photoPourConn
   const rayon = await devinerRayonOff(off, deps);
   // Lot 2 — le rangement est DEMANDÉ ici mais pas attendu : la fiche s'affiche tout de suite.
   const rangementEnCours = demanderRangement({ off, ligne, deps });
-  return { statut: RECHERCHE_INCONNU, ecrit: false, code, off, rayon, rayonChoisi: null, rangementEnCours, fiche: ficheVerification({ statut: RECHERCHE_INCONNU, off, ligne, rayon }) };
+  const fiche = ficheVerification({ statut: RECHERCHE_INCONNU, off, ligne, rayon });
+  // Chantier 257 — même chose pour un produit que l'app ne connaît pas : le
+  // ticket annonce un lot dont chaque unité a le format donné par OFF.
+  const lot = lotPourOff(ligne.libelle_ticket || ligne.libelle_brut, off);
+  if (lot) {
+    return { statut: RECHERCHE_INCONNU, ecrit: false, code, off, rayon, rayonChoisi: null, rangementEnCours, lot: { ...lot, actif: true, formatUnite: fiche.format }, fiche: { ...fiche, format: lot.libelle, lot: true } };
+  }
+  return { statut: RECHERCHE_INCONNU, ecrit: false, code, off, rayon, rayonChoisi: null, rangementEnCours, fiche };
 }
 
 // Chantier 214 (143-B) — envoi d'une proposition au lieu d'une écriture.
@@ -604,7 +611,23 @@ export async function ecrireScanLigne({ ligne, recherche, deps, confiance = null
   if (d.succes !== true) {
     return { statut: SCAN_ERREUR, message: String(d.message || '').trim() || 'Création refusée, la ligne reste à identifier.', ecrit: false, code, off };
   }
+  // Chantier 257 — lot accepté : la fiche est créée au format d'UNE unité
+  // (le code-barres est celui d'une boîte) ; la ligne, son prix et la mémoire
+  // passent ensuite sur le format « N × … ». Tout échec : on reste sur l'unité.
+  let varianteFinale = d.variante_produit_id ?? null;
+  let lotApplique = false;
+  if (r.lot?.actif && d.deja_connu !== true && d.produit_id && varianteFinale) {
+    const vLot = await varianteAvecLot({ variante: { id: varianteFinale, produit_id: d.produit_id }, lot: r.lot }, deps);
+    if (vLot?.id && String(vLot.id) !== String(varianteFinale) && typeof deps?.relier === 'function') {
+      try {
+        const rel = await deps.relier({ ligneId: ligne.id, produitId: d.produit_id, varianteId: vLot.id, libelleAlias });
+        const refuse = rel?.error || (rel?.data && typeof rel.data === 'object' && rel.data.succes === false);
+        if (!refuse) { varianteFinale = vLot.id; lotApplique = true; }
+      } catch { /* on reste sur l'unité */ }
+    }
+  }
   return {
+    lot: lotApplique,
     statut: d.deja_connu === true ? SCAN_RECONNU : SCAN_CREE,
     chemin: d.deja_connu === true ? CHEMIN_DEJA_CONNU : (d.a_completer === true ? CHEMIN_CREE_A_COMPLETER : CHEMIN_CREE_OFF),
     message: d.deja_connu === true ? 'Reconnu' : 'Créé',
@@ -612,7 +635,7 @@ export async function ecrireScanLigne({ ligne, recherche, deps, confiance = null
     code,
     off,
     produitId: d.produit_id ?? null,
-    varianteId: d.variante_produit_id ?? null,
+    varianteId: varianteFinale,
     aCompleter: d.a_completer === true,
   };
 }

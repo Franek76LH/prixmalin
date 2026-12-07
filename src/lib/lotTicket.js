@@ -64,3 +64,28 @@ export function lotPourVariante(libelleTicket, variante) {
   const libelleUnite = formatUnite(lot.quantite, lot.unite);
   return { n: lot.n, libelleUnite, libelle: `Lot de ${lot.n} × ${libelleUnite}` };
 }
+
+// Chantier 257 — quantité d'Open Food Facts, lue comme la base la lit à la
+// création (creer_produit_depuis_code_barres) : product_quantity + unité,
+// sinon le texte « quantity » (« 400 g »). null si OFF n'en dit rien.
+export function quantiteOff(off) {
+  const num = Number(String(off?.product_quantity ?? '').trim().replace(',', '.'));
+  const unite = String(off?.product_quantity_unit ?? '').trim().toLowerCase();
+  if (String(off?.product_quantity ?? '').trim() !== '' && Number.isFinite(num) && num > 0 && unite) {
+    return { quantite: num, unite };
+  }
+  const m = /(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l)\b/.exec(String(off?.quantity || '').toLowerCase());
+  if (!m) return null;
+  const q = Number(m[1].replace(',', '.'));
+  return Number.isFinite(q) && q > 0 ? { quantite: q, unite: m[2] } : null;
+}
+
+// Chantier 257 — produit INCONNU de l'app : le ticket annonce un lot
+// (« 3X400G ») et Open Food Facts donne le format d'UNE unité (400 g). Si OFF
+// donne le total (1 200 g) ou ne dit rien, la base sait déjà faire le lot à
+// la création (chantier 151) : on rend null pour ne pas le doubler.
+export function lotPourOff(libelleTicket, off) {
+  const q = quantiteOff(off);
+  if (!q) return null;
+  return lotPourVariante(libelleTicket, { quantite_nette: q.quantite, unite_quantite: q.unite, nombre_unites: 1 });
+}
