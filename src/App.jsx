@@ -4466,8 +4466,9 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
       for (const f of fmts) {
         if (f.prixAVerifier) { aPart.push(f); continue; }
         const e = parSig.get(f.sig);
-        if (!e) { parSig.set(f.sig, { ...f, mddMerged: true }); }
+        if (!e) { parSig.set(f.sig, { ...f, mddMerged: true, mddIds: [f.varianteId] }); }
         else {
+          e.mddIds.push(f.varianteId); // Chantier 262 — toutes les variantes MDD de ce format
           e.kgMin = Math.min(e.kgMin, f.kgMin);
           e.kgMax = Math.max(e.kgMax, f.kgMax);
           e.paqMin = Math.min(e.paqMin, f.paqMin);
@@ -4549,7 +4550,10 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
 
   // Compteur relié à la liste de courses (colonne quantite). Quantité lue depuis
   // `items`. 0->1 = ajout, +/- = update, retour à 0 = suppression de l'article.
-  const itemDeFormat = (f) => items.find(i => i.produit_id === f.produitId && i.variante_produit_id === f.varianteId);
+  // Chantier 262 — ligne « Marques distributeurs » fusionnée : n'importe laquelle
+  // de ses variantes MDD de ce format compte comme « dans ma liste ».
+  const itemDeFormat = (f) => items.find(i => i.produit_id === f.produitId
+    && (i.variante_produit_id === f.varianteId || (f.mddMerged && f.mddIds?.includes(i.variante_produit_id))));
   const changerQty = async (f, delta) => {
     const it = itemDeFormat(f);
     const cur = it?.qty ?? 0;
@@ -4587,12 +4591,10 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
   // ══════════════════════════════════════════════════════════════════════════
 
   // BLOC — COMPTEUR de quantité (bouton jaune ＋ / pilule verte − n ＋).
-  // MDD : désactivé tant que l'ajout du groupe n'est pas arbitré.
-  const blocCompteur = (f, q, mdd) => {
-    if (mdd) return (
-      <button disabled aria-label="Ajout du groupe MDD à définir" title="Ajout à définir"
-        style={{ width:44, height:44, borderRadius:"50%", border:"none", background:M.line, color:M.ink3, fontSize:22, fontWeight:700, cursor:"not-allowed", display:"grid", placeItems:"center", fontFamily:F, opacity:.7 }}>＋</button>
-    );
+  // Chantier 262 — le groupe « Marques distributeurs » s'ajoute comme les autres :
+  // la ligne de liste porte une variante MDD de ce format, et le comparateur
+  // fait concourir la marque distributeur de chaque magasin (marqueDite.js).
+  const blocCompteur = (f, q) => {
     if (q === 0) return (
       <button onClick={()=>changerQty(f, +1)} aria-label="Ajouter à ma liste"
         style={{ width:44, height:44, borderRadius:"50%", border:"none", background:M.amber, color:"#4A3800", fontSize:22, fontWeight:700, cursor:"pointer", display:"grid", placeItems:"center", fontFamily:F }}>＋</button>
@@ -4619,8 +4621,8 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
   // BLOC — LIGNE DE FORMAT (vignette 42px + prix/fourchette + sous-ligne + badges + compteur).
   const blocLigneFormat = (f, idx, mq) => {
     const mdd = !!f.mddMerged;                             // groupe « Marques distributeurs »
-    const q = mdd ? 0 : (itemDeFormat(f)?.qty ?? 0);
-    const picked = !mdd && q > 0;
+    const q = itemDeFormat(f)?.qty ?? 0;                   // Chantier 262 — MDD compris
+    const picked = q > 0;
     // Chantier 104 — un format « à vérifier » n'a pas de €/kg exploitable : il
     // ne peut ni être « Meilleur rapport », ni porter un écart, ni un multiple
     // du meilleur prix. Les trois badges l'ignorent totalement.
@@ -4663,7 +4665,7 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
           </div>
           {blocBadges(estBest, gap, ratio, fr)}
         </div>
-        <div style={{ flex:"0 0 auto" }}>{blocCompteur(f, q, mdd)}</div>
+        <div style={{ flex:"0 0 auto" }}>{blocCompteur(f, q)}</div>
       </div>
     );
   };

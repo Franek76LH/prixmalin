@@ -105,11 +105,24 @@ export function memeMarque(a, b) {
 // choisi sans marque garde l'ancienne règle (toutes marques du même format).
 export function marqueDuFormatChoisi(item) {
   const m = item?.variante?.marques;
-  const nom = Array.isArray(m) ? m[0]?.nom : m?.nom;
+  const marque = Array.isArray(m) ? m[0] : m;
+  // Chantier 262 — format choisi en « Marques distributeurs » : pas UNE marque
+  // (Repère, Carrefour…) mais la marque distributeur de chaque magasin.
+  if (marque?.est_mdd === true) return null;
+  const nom = marque?.nom;
   return item?.variante_produit_id && typeof nom === 'string' && aplati(nom).length > 0 ? nom : null;
 }
 
+// Chantier 262 — format choisi en « Marques distributeurs » : concourent les
+// marques distributeurs de CE format dans chaque magasin, et elles seules.
+export function formatChoisiEnMdd(item) {
+  const m = item?.variante?.marques;
+  const marque = Array.isArray(m) ? m[0] : m;
+  return !!item?.variante_produit_id && marque?.est_mdd === true;
+}
+
 export function offreDeLaMarqueChoisie(item, prix) {
+  if (formatChoisiEnMdd(item)) return prix?.est_mdd === true;
   const marque = marqueDuFormatChoisi(item);
   return !marque || memeMarque(prix?.nom_marque, marque);
 }

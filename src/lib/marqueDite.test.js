@@ -115,3 +115,18 @@ describe('offreDeLaMarqueChoisie (chantier 233)', () => {
     expect(offreDeLaMarqueChoisie({ variante_produit_id: 'v3', variante: { marques: [{ nom: 'Pepsi' }] } }, { nom_marque: 'Coca-Cola' })).toBe(false);
   });
 });
+
+describe('format choisi en « Marques distributeurs » (chantier 262)', () => {
+  const itemMdd = { variante_produit_id: 'v1', variante: { marques: { nom: 'Repère', est_mdd: true } } };
+  it('toutes les marques distributeurs du format concourent, et elles seules', () => {
+    expect(marqueDuFormatChoisi(itemMdd)).toBeNull();
+    expect(offreDeLaMarqueChoisie(itemMdd, { nom_marque: 'Carrefour', est_mdd: true })).toBe(true);
+    expect(offreDeLaMarqueChoisie(itemMdd, { nom_marque: 'Repère', est_mdd: true })).toBe(true);
+    expect(offreDeLaMarqueChoisie(itemMdd, { nom_marque: 'Président', est_mdd: false })).toBe(false);
+  });
+  it('une grande marque choisie reste cette marque seulement', () => {
+    const pepsi = { variante_produit_id: 'v2', variante: { marques: { nom: 'Pepsi', est_mdd: false } } };
+    expect(offreDeLaMarqueChoisie(pepsi, { nom_marque: 'Pepsi' })).toBe(true);
+    expect(offreDeLaMarqueChoisie(pepsi, { nom_marque: 'Coca-Cola' })).toBe(false);
+  });
+});
