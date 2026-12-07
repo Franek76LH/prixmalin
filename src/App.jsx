@@ -11,7 +11,7 @@ import { doitProposerNouveauMagasin, magasinReconnuPourTicket } from "./lib/nouv
 import { motsQuiClochent, phraseMotsQuiClochent } from "./lib/motsQuiClochent";
 import { suivreRecherche, annulerSuiviRecherche } from "./lib/recherchesSansResultat";
 import { enseigneAnnuaire, lieuDuTicket, chercherDansLaVille, chercherAutour, classerCandidats, libelleAnnuaire, adressePourCreation, positionDuTelephone } from "./lib/annuaireMagasins";
-import { mapperLigneListeCourses, chargerVariantes, getCategoryPresentation, formatFormatStructure, calculerPrixUnitaire, prixEstFiable, offresPrioritaires, MENTION_PRIX_A_VERIFIER } from "./lib/catalogueCore";
+import { mapperLigneListeCourses, chargerVariantes, getCategoryPresentation, formatFormatStructure, prixEstFiable, MENTION_PRIX_A_VERIFIER } from "./lib/catalogueCore";
 import { calculerPrixReferenceParUnite } from "./lib/unitesCore";
 import { urlPhotoVariante, offLargeSource, offFullUrl, cloudinaryAgrandi } from "./lib/photosProduits";
 import { nomComposeVariante, formatEtiquetteVariante } from "./lib/nomProduit";
@@ -115,6 +115,7 @@ import { CLES_TESTEURS, estTesteurDeConfiance } from "./lib/accesTesteurs";
 import { compterAchats } from "./lib/habitudesAchat";
 import { lireMemoire, choixARetenir } from "./lib/memoireListe";
 import { choisirVarianteDite, compterAchatsVariantes, memeMarque, offreDeLaMarqueChoisie } from "./lib/marqueDite";
+import { choisirOffreSansFormat } from "./lib/offreSansFormat";
 import { construireCarteSuggestion, compterAConfirmerParJour, jourArchive } from "./lib/suggestionsRattachement";
 import CarteSuggestion from "./components/CarteSuggestion";
 // Chantier 112 — un ticket scanné produit TOUJOURS une archive : on ne
@@ -6482,12 +6483,10 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
             // ferait disparaître l'article de ce magasin en silence, ce qui
             // amputerait le total et ferait paraître le magasin moins cher
             // qu'il n'est. On la garde et on la signale.
-            const candidates = offresPrioritaires(lignesMagasin);
-            const enrichies = candidates.map(p => ({ p, unitaire: calculerPrixUnitaire({ prix: p.prix_total }, p) }));
-            const avecUnitaire = enrichies.filter(e => e.unitaire);
-            const choisi = avecUnitaire.length > 0
-              ? avecUnitaire.reduce((a, b) => (a.unitaire.valeur <= b.unitaire.valeur ? a : b)).p
-              : candidates.reduce((a, b) => (a.prix_total <= b.prix_total ? a : b));
+            // Chantier 263 — relevé le plus récent par format, et jamais un
+            // prix « à la pièce » comparé à un prix au kilo (voir offreSansFormat.js).
+            const choisi = choisirOffreSansFormat(lignesMagasin);
+            if (!choisi) return;
 
             if (!regroupementEtendu[magasinId]) regroupementEtendu[magasinId] = [];
             regroupementEtendu[magasinId] = [...regroupementEtendu[magasinId], { itemId: item.id, produit_id: item.produit_id, prix: choisi }];
