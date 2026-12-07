@@ -97,6 +97,7 @@ import { resumeNutri, lettreNutri, COULEURS_NUTRI } from "./lib/nutriScoreCore";
 import { classerMagasinsComparables, ETAT_INSUFFISANT as CLASSEMENT_INSUFFISANT } from "./lib/classementHonnete";
 import EcranEconomies from "./components/v2/EcranEconomies";
 import ChoixScan from "./components/v2/ChoixScan";
+import EssaiEtiquettesSheet from "./components/EssaiEtiquettesSheet";
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
 import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAutoTapee";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
@@ -10378,6 +10379,15 @@ export default function App() {
   const [circles,    setCircles]    = useState([]);
   const [autoOpenCamera, setAutoOpenCamera] = useState(false);
   const [showScanChoix, setShowScanChoix]  = useState(false);
+  // Chantier 261 — essai « étiquettes de rayon » (François seulement).
+  const [showEssaiEtiquettes, setShowEssaiEtiquettes] = useState(false);
+  const depsEssaiEtiquettes = useMemo(() => ({
+    lire: async (corps) => {
+      const { data, error } = await supabase.functions.invoke('lire-etiquettes-rayon', { body: corps });
+      if (error) throw error;
+      return data;
+    },
+  }), []);
   const [showMultiPhoto, setShowMultiPhoto] = useState(false);
   // Chantier 120 — import d'un ticket depuis un fichier / PDF / captures (François).
   const [showImportFichier, setShowImportFichier] = useState(false);
@@ -12384,6 +12394,15 @@ export default function App() {
             onImporterFichier={accesAvance ? () => { setShowScanChoix(false); setShowImportFichier(true); } : null}
             onPhotoPellicule={() => { setShowScanChoix(false); setShowGalleryImportFromScan(true); }}
             onSaisieManuelle={() => { setShowScanChoix(false); setShowManualEntryFromScan(true); }}
+            onEssaiEtiquettes={estFrancois ? () => { setShowScanChoix(false); setShowEssaiEtiquettes(true); } : null}
+          />
+        )}
+        {/* Chantier 261 — essai « étiquettes de rayon » (François seulement, rien n'est écrit dans les prix). */}
+        {showEssaiEtiquettes && estFrancois && (
+          <EssaiEtiquettesSheet
+            magasin={sessionCoursesAccessible && sessionCoursesActive ? (sessionCoursesActive.magasin ?? null) : null}
+            deps={depsEssaiEtiquettes}
+            onFermer={() => setShowEssaiEtiquettes(false)}
           />
         )}
         {/* Chantier 120 — import d'un ticket dématérialisé : même aval que

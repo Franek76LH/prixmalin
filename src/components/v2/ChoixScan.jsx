@@ -25,7 +25,7 @@ function Option({ pastille, titre, detail, onClick, principal = false, dernier =
 // Chantier 181 — `courses` ({ magasin }) : des courses sont en cours. Le
 // ticket leur est rattaché d'office (bandeau en haut), sauf si l'utilisateur
 // touche « Ne pas rattacher » (`rattache` false).
-export default function ChoixScan({ onClose, onUnePhoto, onPlusieursPhotos, onImporterFichier = null, onPhotoPellicule, onSaisieManuelle, courses = null, rattache = true, onBasculerRattachement = null }) {
+export default function ChoixScan({ onClose, onUnePhoto, onPlusieursPhotos, onImporterFichier = null, onPhotoPellicule, onSaisieManuelle, courses = null, rattache = true, onBasculerRattachement = null, onEssaiEtiquettes = null }) {
   useFermerParRetour(onClose); // Chantier 190 — le retour du téléphone ferme la fenêtre
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', zIndex: 200, animation: 'fadeIn 0.2s ease' }}>
@@ -65,6 +65,13 @@ export default function ChoixScan({ onClose, onUnePhoto, onPlusieursPhotos, onIm
             <Option pastille="📄" titre="Importer un ticket" detail="PDF ou captures d'écran (Lidl Plus, drive…)" onClick={onImporterFichier} dernier />
           )}
         </div>
+
+        {/* Chantier 261 — essai « étiquettes de rayon » (François seulement). */}
+        {onEssaiEtiquettes && (
+          <div style={{ background: T.carte, borderRadius: T.rayon, boxShadow: T.ombre, overflow: 'hidden', marginBottom: 12 }}>
+            <Option pastille="🏷️" titre="Essai étiquettes de rayon" detail="Photo d'un rayon · réservé à toi" onClick={onEssaiEtiquettes} dernier />
+          </div>
+        )}
 
         <div style={{ background: T.carte, borderRadius: T.rayon, boxShadow: T.ombre, overflow: 'hidden' }}>
           <Option pastille="🖼️" titre="Choisir une photo" detail="Un ticket déjà dans ta pellicule" onClick={onPhotoPellicule} />
