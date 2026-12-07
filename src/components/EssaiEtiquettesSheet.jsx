@@ -80,7 +80,9 @@ function LigneEtiquette({ e }) {
   );
 }
 
-export default function EssaiEtiquettesSheet({ magasin = null, deps, onFermer }) {
+// Chantier 265 — `article` : photo demandée depuis un article des courses
+// (on sait alors de quel produit il s'agit) ; `onLu(article)` après une lecture.
+export default function EssaiEtiquettesSheet({ magasin = null, article = null, deps, onLu = null, onFermer }) {
   const [etape, setEtape] = useState('accueil'); // accueil | alerte | lecture | resultat | erreur
   const [prepa, setPrepa] = useState(null);
   const [lecture, setLecture] = useState(null);
@@ -93,8 +95,12 @@ export default function EssaiEtiquettesSheet({ magasin = null, deps, onFermer })
   async function envoyer(p) {
     setEtape('lecture');
     try {
-      const lu = await deps.lire({ images: p.images, magasinId: magasin?.magasin_id ?? null, mesures: p.mesures });
+      // L'article des courses voyage avec les mesures (rangées telles quelles
+      // dans la table d'essai) : il dira de quel produit est l'étiquette.
+      const contexte = article ? { article: { cle: article.cle ?? null, produit_id: article.produit_id ?? null, variante_produit_id: article.variante_produit_id ?? null, nom: article.nom_affiche ?? null } } : {};
+      const lu = await deps.lire({ images: p.images, magasinId: magasin?.magasin_id ?? null, mesures: { ...p.mesures, ...contexte } });
       if (lu?.error) throw new Error(lu.error);
+      onLu?.(article);
       setLecture(lu);
       setResultats(r => [...r, lu]);
       setEtape('resultat');
@@ -138,8 +144,12 @@ export default function EssaiEtiquettesSheet({ magasin = null, deps, onFermer })
         {etape === 'accueil' && (
           <>
             <div style={{ background: T.carte, borderRadius: T.rayon, boxShadow: T.ombre, padding: 14, fontFamily: T.police, fontSize: 14, color: T.texte, lineHeight: 1.45 }}>
-              Prends en photo les <b>étiquettes de prix</b> au bord des étagères.<br />
-              Essaie différentes distances : tout le rayon, une ou deux étagères, quelques étiquettes.
+              {article ? (
+                <>Étiquette de <b>{article.nom_affiche}</b> : prends-la <b>de près</b>, avec ses voisines si tu veux.</>
+              ) : (
+                <>Prends en photo les <b>étiquettes de prix</b> au bord des étagères.<br />
+                Essaie différentes distances : tout le rayon, une ou deux étagères, quelques étiquettes.</>
+              )}
             </div>
             <Bouton onClick={prendrePhoto}>📷 Prendre une photo</Bouton>
           </>

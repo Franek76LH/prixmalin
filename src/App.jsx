@@ -9379,7 +9379,7 @@ function MicroTab({ onAdd, setTab, onTaper = null, achats = null, achatsVariante
 // immédiatement en localStorage par la racine (onChangerEtat). Un rayon
 // entièrement pris disparaît de « À prendre » (repli automatique). Carte
 // d'accueil au Lot 3, clôture (« Terminer mes courses ») au Lot 6.
-function LigneArticleCourses({ article, variante, onCocher, onIntrouvable, onRestaurer, onSupprimer }) {
+function LigneArticleCourses({ article, variante, onCocher, onIntrouvable, onRestaurer, onSupprimer, onPhoto = null, dejaPhoto = false }) {
   const F = "'Nunito',sans-serif";
   const prise = variante === 'au_caddie';
   const introuvable = variante === 'introuvable';
@@ -9432,6 +9432,11 @@ function LigneArticleCourses({ article, variante, onCocher, onIntrouvable, onRes
           )}
         </div>
       )}
+      {/* Chantier 265 — photo de l'étiquette de CET article (essai, François). */}
+      {onPhoto && !estNote && !introuvable && (
+        <button onClick={onPhoto} aria-label={`Photographier l'étiquette de « ${article.nom_affiche} »`}
+          style={{ width:36, height:44, flexShrink:0, background:"none", border:"none", cursor:"pointer", fontSize:dejaPhoto ? 13 : 17, padding:0, opacity: dejaPhoto ? 0.5 : 0.85 }}>{dejaPhoto ? "✓📷" : "📷"}</button>
+      )}
       {variante === 'a_prendre' && !estNote && (
         <button onClick={onIntrouvable} aria-label={`Marquer « ${article.nom_affiche} » introuvable`}
           style={{ width:36, height:44, flexShrink:0, background:"none", border:"none", cursor:"pointer", fontSize:14, padding:0, opacity:0.35 }}>🚫</button>
@@ -9448,7 +9453,7 @@ function LigneArticleCourses({ article, variante, onCocher, onIntrouvable, onRes
   );
 }
 
-function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, onRemplacer = null, onAnnulerRemplacement = null, onChangerVariante = null, onTerminer, onPasserEnCaisse, onAnnulerCourses = null, syncEchec = false }) {
+function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, onRemplacer = null, onAnnulerRemplacement = null, onChangerVariante = null, onTerminer, onPasserEnCaisse, onAnnulerCourses = null, syncEchec = false, onPhotoEtiquette = null, articlesPhotographies = null }) {
   // Chantier 250 — confirmation de « Annuler mes courses » (en ligne, pas de boîte du navigateur).
   const [confirmeAnnulation, setConfirmeAnnulation] = useState(false);
   const F = "'Nunito',sans-serif";
@@ -9468,9 +9473,10 @@ function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, on
   const [derniereCoche, setDerniereCoche] = useState(null);
   useEffect(() => {
     if (!derniereCoche) return;
-    const t = setTimeout(() => setDerniereCoche(null), 4000);
+    // Chantier 265 — plus de temps quand le bandeau propose aussi la photo.
+    const t = setTimeout(() => setDerniereCoche(null), onPhotoEtiquette ? 8000 : 4000);
     return () => clearTimeout(t);
-  }, [derniereCoche]);
+  }, [derniereCoche, onPhotoEtiquette]);
   // Lot 7 — verrou d'écran pendant les courses (même pattern que le Micro,
   // Lot 6 du chantier Micro) : l'écran ne s'éteint pas en magasin. Optionnel
   // et silencieux (refus batterie faible, API absente...). iOS relâche le
@@ -9533,6 +9539,14 @@ function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, on
         </div>
       )}
 
+      {/* Chantier 265 — rappel discret (essai, François) : disparaît dès la
+          première photo d'étiquette de la séance. */}
+      {onPhotoEtiquette && (articlesPhotographies?.size ?? 0) === 0 && (
+        <div style={{ background:"#F2F7FF", border:"1px solid #D6E4FF", borderRadius:10, padding:"8px 12px", marginBottom:12, fontFamily:F, fontWeight:700, fontSize:12.5, color:"#1D3F7A" }}>
+          📷 Pense à photographier 2 ou 3 étiquettes : touche 📷 à côté d'un article, de près.
+        </div>
+      )}
+
       {/* À PRENDRE — sections par rayon (catégorie), ordre de la base. Un
           rayon entièrement pris n'a plus d'article ici : il disparaît de
           lui-même (repli automatique). */}
@@ -9561,8 +9575,9 @@ function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, on
               <div style={{ display:"flex", flexDirection:"column" }}>
                 {groupe.articles.map(article => (
                   <LigneArticleCourses key={article.cle} article={article} variante="a_prendre"
-                    onCocher={()=>{ onChangerEtat?.(article.cle, 'au_caddie'); setDerniereCoche({ cle: article.cle, nom: article.nom_affiche }); }}
-                    onIntrouvable={()=>onChangerEtat?.(article.cle, 'introuvable')} />
+                    onCocher={()=>{ onChangerEtat?.(article.cle, 'au_caddie'); setDerniereCoche({ cle: article.cle, nom: article.nom_affiche, article }); }}
+                    onIntrouvable={()=>onChangerEtat?.(article.cle, 'introuvable')}
+                    onPhoto={onPhotoEtiquette ? ()=>onPhotoEtiquette(article) : null} dejaPhoto={!!articlesPhotographies?.has(article.cle)} />
                 ))}
               </div>
             )}
@@ -9648,7 +9663,8 @@ function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, on
             <div style={{ display:"flex", flexDirection:"column" }}>
               {auCaddie.map(article => (
                 <LigneArticleCourses key={article.cle} article={article} variante="au_caddie"
-                  onCocher={()=>{ onChangerEtat?.(article.cle, 'a_prendre'); setDerniereCoche(null); }} />
+                  onCocher={()=>{ onChangerEtat?.(article.cle, 'a_prendre'); setDerniereCoche(null); }}
+                  onPhoto={onPhotoEtiquette ? ()=>onPhotoEtiquette(article) : null} dejaPhoto={!!articlesPhotographies?.has(article.cle)} />
               ))}
             </div>
           )}
@@ -9774,6 +9790,12 @@ function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, on
           <span style={{ fontFamily:F, fontWeight:700, fontSize:13, color:"#fff", flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
             ✓ {derniereCoche.nom}
           </span>
+          {onPhotoEtiquette && derniereCoche.article && derniereCoche.article.type !== 'note' && !articlesPhotographies?.has(derniereCoche.cle) && (
+            <button onClick={()=>{ onPhotoEtiquette(derniereCoche.article); setDerniereCoche(null); }}
+              style={{ background:"#fff", border:"none", borderRadius:8, fontFamily:F, fontWeight:900, fontSize:13, color:"#141414", cursor:"pointer", padding:"6px 10px", flexShrink:0 }}>
+              📷 Étiquette
+            </button>
+          )}
           <button onClick={()=>{ onChangerEtat?.(derniereCoche.cle, 'a_prendre'); setDerniereCoche(null); }}
             style={{ background:"none", border:"none", fontFamily:F, fontWeight:900, fontSize:13, color:"#FFD700", cursor:"pointer", padding:"4px 6px", flexShrink:0 }}>
             Annuler
@@ -10390,6 +10412,10 @@ export default function App() {
   const [showScanChoix, setShowScanChoix]  = useState(false);
   // Chantier 261 — essai « étiquettes de rayon » (François seulement).
   const [showEssaiEtiquettes, setShowEssaiEtiquettes] = useState(false);
+  // Chantier 265 — photo d'étiquette depuis un article des courses (article ou
+  // null) ; articles déjà photographiés pendant la séance (mémoire de l'écran).
+  const [etiquetteArticle, setEtiquetteArticle] = useState(null);
+  const [articlesPhotographies, setArticlesPhotographies] = useState(() => new Set());
   const depsEssaiEtiquettes = useMemo(() => ({
     lire: async (corps) => {
       const { data, error } = await supabase.functions.invoke('lire-etiquettes-rayon', { body: corps });
@@ -12240,7 +12266,8 @@ export default function App() {
             <BasculeCourses ecran={tab} setTab={setTab} nbListe={items.filter(i=>!i.checked).length}
               progression={calculerProgression(sessionCoursesActive.articles)} magasin={sessionCoursesActive.magasin?.nom ?? null}/>
           )}
-          {loaded && tab==="courses" && sessionCoursesAccessible && sessionCoursesActive && <CoursesTab session={sessionCoursesActive} onChangerEtat={changerEtatArticleSession} onAjouterNote={ajouterNoteCourses} onSupprimerNote={supprimerNoteCourses} onRemplacer={remplacerArticleCourses} onAnnulerRemplacement={annulerRemplacementCourses} onChangerVariante={changerVarianteArticleCourses} onTerminer={demanderTerminerCourses} onPasserEnCaisse={()=>setCaisseCourses(true)} onAnnulerCourses={()=>annulerCoursesVersListe()} syncEchec={syncCoursesEchec}/>}
+          {loaded && tab==="courses" && sessionCoursesAccessible && sessionCoursesActive && <CoursesTab session={sessionCoursesActive} onChangerEtat={changerEtatArticleSession} onAjouterNote={ajouterNoteCourses} onSupprimerNote={supprimerNoteCourses} onRemplacer={remplacerArticleCourses} onAnnulerRemplacement={annulerRemplacementCourses} onChangerVariante={changerVarianteArticleCourses} onTerminer={demanderTerminerCourses} onPasserEnCaisse={()=>setCaisseCourses(true)} onAnnulerCourses={()=>annulerCoursesVersListe()} syncEchec={syncCoursesEchec}
+            onPhotoEtiquette={estFrancois ? (article)=>setEtiquetteArticle(article) : null} articlesPhotographies={articlesPhotographies}/>}
           {loaded && tab==="list"      && <ListTab variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
           {loaded && tab==="catalog"   && <CatalogTab   focusRecherche={modeCatalogue==="recherche"} items={items} onAdd={addItem} onUpdate={updateItem} onRemove={removeItem} setTab={setTab} onDicter={accesAvance ? ()=>setTab("micro") : null}/>}
           {/* Chantier 160 — des courses en cours : on peut y revenir d'ici. */}
@@ -12407,11 +12434,13 @@ export default function App() {
           />
         )}
         {/* Chantier 261 — essai « étiquettes de rayon » (François seulement, rien n'est écrit dans les prix). */}
-        {showEssaiEtiquettes && estFrancois && (
+        {(showEssaiEtiquettes || etiquetteArticle) && estFrancois && (
           <EssaiEtiquettesSheet
             magasin={sessionCoursesAccessible && sessionCoursesActive ? (sessionCoursesActive.magasin ?? null) : null}
+            article={etiquetteArticle}
             deps={depsEssaiEtiquettes}
-            onFermer={() => setShowEssaiEtiquettes(false)}
+            onLu={(article) => { if (article?.cle) setArticlesPhotographies(prev => new Set(prev).add(article.cle)); }}
+            onFermer={() => { setShowEssaiEtiquettes(false); setEtiquetteArticle(null); }}
           />
         )}
         {/* Chantier 120 — import d'un ticket dématérialisé : même aval que
