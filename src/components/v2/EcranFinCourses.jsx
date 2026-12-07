@@ -129,6 +129,7 @@ export default function EcranFinCourses({ session, items = [], onTerminer, onPlu
             <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 16, color: T.vert, marginBottom: 6 }}>{rienReconnu.titre}</div>
             <div style={{ fontFamily: T.police, fontSize: 14, color: T.texte, lineHeight: 1.45, marginBottom: 8 }}>{rienReconnu.texte}</div>
             <div style={{ fontFamily: T.police, fontSize: 14, fontWeight: 800, color: T.texte, lineHeight: 1.45 }}>{rienReconnu.conseil}</div>
+            {rienReconnu.conseilPoids && <div style={{ fontFamily: T.police, fontSize: 13.5, fontWeight: 700, color: T.texte, lineHeight: 1.45, marginTop: 6 }}>{rienReconnu.conseilPoids}</div>}
             {onScannerCodesBarres && !demo && (
               <button onClick={onScannerCodesBarres} style={{ width: '100%', marginTop: 12, padding: '12px 14px', border: 'none', borderRadius: 12, background: T.vert, color: '#fff', fontFamily: T.police, fontWeight: 900, fontSize: 14.5, cursor: 'pointer' }}>
                 📷 {rienReconnu.bouton}

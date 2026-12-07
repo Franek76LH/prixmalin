@@ -30,9 +30,12 @@ import {
   chargerTicketsUtilisateur, chargerLignesAIdentifier, chargerDetailTicket,
   confirmerSuggestion, chargerVarianteAffichage, depsScanLigne, chargerProduitsACompleter,
   annulerScanLigneRpc, marquerLigneSansCodeBarresRpc, detacherLigneRpc,
-  chargerConfiance,
+  chargerConfiance, depsEtiquettePoids,
 } from '../lib/historiqueTicketsCore';
 import { motsQuiClochent, phraseMotsQuiClochent } from '../lib/motsQuiClochent';
+// Chantier 259 — fruits et légumes au poids : prix au kilo par l'étiquette de la balance.
+import EtiquettePoidsSheet from './EtiquettePoidsSheet';
+import { proposerEtiquette } from '../lib/etiquettePoids';
 
 const F = "'Nunito',sans-serif";
 const ROUGE = '#CC0000';
@@ -260,6 +263,8 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
   const [identification, setIdentification] = useState(null);
   // Chantier 119 — rubrique « Sans code-barres (N) », repliée par défaut.
   const [sansCodeOuvert, setSansCodeOuvert] = useState(false);
+  // Chantier 259 — { ligne, produit } de la feuille « ⚖️ Prix au kilo » ouverte.
+  const [etiquette, setEtiquette] = useState(null);
 
   // « Finalement j'ai un code » : la ligne revient dans les compteurs, puis
   // l'écran plein de scan s'ouvre dessus. Échec -> message, rien ne bouge.
@@ -454,6 +459,15 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
     const lignes = toutes.filter(l => !estSansCodeBarres(l));
     const sansCode = toutes.filter(estSansCodeBarres);
     const nb = toutes.filter(estAIdentifier).length;
+    // Chantier 259 — « ⚖️ Prix au kilo » sur une ligne pesée sans prix au kilo.
+    const boutonEtiquette = (l, p = null, v = null, discret = false) => (proposerEtiquette(l, p, v) ? (
+      <button onClick={() => setEtiquette({ ligne: l, produit: p ? { id: l.produit_id, nom: p.nom_reference } : null })} disabled={!!enCours}
+        style={discret
+          ? { background: 'none', border: 'none', padding: 0, marginTop: 2, marginLeft: 12, fontFamily: F, fontWeight: 800, fontSize: 11, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }
+          : { width: '100%', marginTop: 8, padding: '11px', border: `2px solid ${enCours ? '#ccc' : VERT}`, borderRadius: 10, background: '#fff', color: enCours ? '#999' : VERT, fontFamily: F, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
+        ⚖️ {discret ? 'Prix au kilo' : 'Prix au kilo : photo de l\'étiquette de la balance'}
+      </button>
+    ) : null);
     contenu = (
       <>
         {entete(ticketOuvert.magasins?.nom || 'Ticket', retourListe)}
@@ -526,6 +540,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
                       Ce n'est pas ça ?
                     </button>
                   )}
+                  {annulable?.ligneId !== l.id && boutonEtiquette(l, p, v)}
                   {blocAnnulable(l)}
                 </div>
               );
@@ -578,6 +593,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
                     style={{ width: '100%', marginTop: 8, padding: '11px', border: `2px solid ${enCours ? '#ccc' : BLEU}`, borderRadius: 10, background: '#fff', color: enCours ? '#999' : BLEU, fontFamily: F, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
                     🥕 Pas de code-barres (fruits, légumes, vrac…)
                   </button>
+                  {boutonEtiquette(l)}
                 </div>
                 {blocAnnulable(l)}
               </div>
@@ -597,6 +613,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
                       style={{ background: 'none', border: 'none', padding: 0, marginTop: 2, fontFamily: F, fontWeight: 800, fontSize: 11, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }}>
                       Finalement j'ai un code
                     </button>
+                    {boutonEtiquette(l, l.produit_id ? detail?.produits?.[l.produit_id] : null, l.variante_produit_id ? detail?.variantes?.[l.variante_produit_id] : null, true)}
                   </div>
                   <div style={{ fontFamily: F, fontWeight: 900, fontSize: 13, color: GRIS, whiteSpace: 'nowrap' }}>{euros(prixArticle(l))}{Number(l.quantite) > 1 ? ` × ${Number(l.quantite)}` : ''}</div>
                 </div>
@@ -662,6 +679,15 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
           confiance={confiance}
           onFermer={finIdentification}
           onRetourAccueil={() => { setIdentification(null); (onRetourAccueil || onClose)?.(); }}
+        />
+      )}
+      {etiquette && (
+        <EtiquettePoidsSheet
+          ligne={etiquette.ligne}
+          produitInitial={etiquette.produit}
+          deps={depsEtiquettePoids}
+          onFermer={() => setEtiquette(null)}
+          onEnregistre={() => { setEtiquette(null); if (ticketOuvert?.id) rechargerDetail(ticketOuvert.id); }}
         />
       )}
       {enCours && (

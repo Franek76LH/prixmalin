@@ -17,6 +17,8 @@
 // L'absence d'un produit sur le ticket ne prouve PAS une rupture : on ne dit
 // « introuvable » que si l'utilisateur l'a marqué 🚫 en rayon.
 
+import { ressembleAuPoids } from './etiquettePoids';
+
 const cleGroupe = (produitId, varianteId) => `p:${produitId}|v:${varianteId ?? ''}`;
 
 // Regroupe les lignes du ticket AVANT tout rapprochement : même produit et
@@ -217,6 +219,10 @@ export function messageRienReconnu(bilan) {
       : '📷 Scanne leurs codes-barres : leurs prix compteront dans les comparaisons et PrixMalin te dira où ils sont moins chers.',
     bouton: n === 1 ? 'Scanner le code-barres' : 'Scanner les codes-barres',
     titreLignes: `Ton ticket (${n})`,
+    // Chantier 259 — fruits et légumes pesés : pas de code-barres à scanner.
+    conseilPoids: (bilan.nonReconnues || []).some(l => ressembleAuPoids(l))
+      ? '⚖️ Fruits et légumes pesés : photographie plutôt l\'étiquette de la balance (dans « Mes tickets »).'
+      : null,
   };
 }
 

@@ -119,7 +119,7 @@ export async function chargerDetailTicket(ticketId) {
     const variantes = {};
     // Noms : best effort. Une erreur ici laisse le texte de caisse à l'écran.
     for (const lot of enLots(idsProduits)) {
-      const { data: p } = await supabase.from('produits').select('id, nom_reference').in('id', lot);
+      const { data: p } = await supabase.from('produits').select('id, nom_reference, type_unite').in('id', lot);
       for (const x of p || []) produits[x.id] = x;
     }
     for (const lot of enLots(idsVariantes)) {
@@ -377,3 +377,27 @@ export async function chargerProduitsACompleter(userId) {
     return { data: [], error };
   }
 }
+
+// Chantier 259 — fruits et légumes au poids : lecture de l'étiquette de la
+// balance (fonction en ligne lire-etiquette-poids), recherche d'un produit,
+// enregistrement du prix au kilo (fonction de base enregistrer_prix_etiquette_poids).
+export const depsEtiquettePoids = {
+  async lireEtiquette(imageBase64) {
+    const { data, error } = await supabase.functions.invoke('lire-etiquette-poids', { body: { imageBase64 } });
+    if (error) throw new Error(error.message);
+    if (data?.error) throw new Error(data.error);
+    return data;
+  },
+  async chercherProduits(terme) {
+    const { data, error } = await supabase.rpc('rechercher_produits_catalogue_v2', { p_terme: terme });
+    if (error) throw error;
+    return (data || []).slice(0, 8).map(r => ({ id: r.produit_id, nom: r.nom_reference, formats: r.formats || null, marques: r.marques || null }));
+  },
+  async enregistrer({ ligneId, produitId, poidsKg, prixKg }) {
+    const { data, error } = await supabase.rpc('enregistrer_prix_etiquette_poids', {
+      p_ligne_ticket_id: ligneId, p_produit_id: produitId, p_poids_kg: poidsKg, p_prix_kg: prixKg,
+    });
+    if (error) throw error;
+    return data;
+  },
+};
