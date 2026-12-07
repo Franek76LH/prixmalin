@@ -4,6 +4,7 @@ import {
   construirePromptTicket, construireCorpsOpenRouter, CONSIGNES_ANTI_INVENTION, CONSIGNE_MOT_ENTIER, FOURNISSEUR, MODELE, MODELES_LECTURE,
   dimensionsJpeg, infosImages, lireImagesRequete, lireTicket,
   CONSIGNE_REMISE_DE_LIGNE, CONSIGNE_LIBELLE_REMISE_IMPORT, normaliserRemisesDeLigne, VERSION_LECTURE, CONSIGNE_ARTICLES_AVEC_REMISE,
+  CONSIGNE_ARTICLE_PESE, normaliserArticlesPeses,
 } from './lecture.ts';
 
 // En-tête JPEG minimal : SOI, segment APP0 (16 octets), SOF0 1234 × 567.
@@ -271,14 +272,14 @@ describe('import de ticket (chantier 120) — sans effet sur le scan photo', () 
   const refs = [{ nom: 'Lait demi-écrémé', categorie: 'Crèmerie' }, { nom: 'Pâtes', categorie: 'Épicerie' }];
 
   it('scan photo, consigne de remise retirée : texte identique au caractère près à celui du chantier 121', () => {
-    expect(empreinte(construirePromptTicket({ nbImages: 1, isMulti: false, remiseDeLigne: false, articlesAvecRemise: false }))).toBe('78afc88d3f3119441b9fc462c1d7f17450051a9c22d9798716d9a1da2eaee4bd');
-    expect(empreinte(construirePromptTicket({ nbImages: 1, isMulti: false, refProducts: refs, remiseDeLigne: false, articlesAvecRemise: false }))).toBe('bfcb924e98a980882edba220a429e68385f7cbaab34493dd5b7bc4dd20bb088f');
-    expect(empreinte(construirePromptTicket({ nbImages: 3, isMulti: true, refProducts: refs, remiseDeLigne: false, articlesAvecRemise: false }))).toBe('64957fc9283c6d9d54e42e1896c3ee4cf42cb2c527e7267ab088191f240e7d30');
+    expect(empreinte(construirePromptTicket({ nbImages: 1, isMulti: false, remiseDeLigne: false, articlesAvecRemise: false, articlePese: false }))).toBe('78afc88d3f3119441b9fc462c1d7f17450051a9c22d9798716d9a1da2eaee4bd');
+    expect(empreinte(construirePromptTicket({ nbImages: 1, isMulti: false, refProducts: refs, remiseDeLigne: false, articlesAvecRemise: false, articlePese: false }))).toBe('bfcb924e98a980882edba220a429e68385f7cbaab34493dd5b7bc4dd20bb088f');
+    expect(empreinte(construirePromptTicket({ nbImages: 3, isMulti: true, refProducts: refs, remiseDeLigne: false, articlesAvecRemise: false, articlePese: false }))).toBe('64957fc9283c6d9d54e42e1896c3ee4cf42cb2c527e7267ab088191f240e7d30');
     // le corps envoyé = le texte du 121 + la seule consigne de remise, insérée juste avant le catalogue
     const corps = construireCorpsOpenRouter({ images: ['AAAA'], isMulti: false, refProducts: refs });
     const texte = corps.messages[0].content.at(-1).text as string;
     expect(texte.split(CONSIGNE_REMISE_DE_LIGNE)).toHaveLength(2);
-    corps.messages[0].content.at(-1).text = texte.replace(CONSIGNE_REMISE_DE_LIGNE, '').replace(CONSIGNE_ARTICLES_AVEC_REMISE, '').replace(CONSIGNE_MOT_ENTIER, '');
+    corps.messages[0].content.at(-1).text = texte.replace(CONSIGNE_REMISE_DE_LIGNE, '').replace(CONSIGNE_ARTICLES_AVEC_REMISE, '').replace(CONSIGNE_ARTICLE_PESE, '').replace(CONSIGNE_MOT_ENTIER, '');
     // Chantier 237 — seuls le nom du modèle et la liste des modèles de secours
     // changent : en les remettant comme avant, le corps est identique à l'octet.
     expect(corps.models).toEqual(MODELES_LECTURE);
@@ -399,8 +400,8 @@ describe('remise imprimée sous un article — scan photo (chantier 148)', () =>
     expect(r.products[1]).toMatchObject({ qty: 3, unit_price: 2.27, total: 6.81, libelle_remise: 'Remise Immédiate' });
     expect(r.total_remises).toBe(2.27);
     expect(JSON.parse(fetchFn.mock.calls[0][1].body).messages[0].content.at(-1).text).toContain(CONSIGNE_REMISE_DE_LIGNE);
-    expect(JSON.parse(journal.log.mock.calls[0][1]).version).toBe('articles-avec-remise');
-    expect(VERSION_LECTURE).toBe('articles-avec-remise');
+    expect(JSON.parse(journal.log.mock.calls[0][1]).version).toBe('articles-peses');
+    expect(VERSION_LECTURE).toBe('articles-peses');
     // le journal porte l'empreinte des consignes en ligne (photo et import)
     const sha = (t: string) => createHash('sha256').update(t).digest('hex');
     expect(JSON.parse(journal.log.mock.calls[0][1]).consignes).toEqual({
@@ -440,5 +441,36 @@ describe('v18 — un mot entier n\'est pas une abréviation (JUST FOUR CLASSI)',
       expect(p).toContain('"JUST" n\'est PAS "jus"');
       expect(p).toContain('"JUST FOUR CLASSI" = frites surgelées');
     }
+  });
+});
+
+describe('chantier 260 — article pesé : poids et prix au kilo imprimés', () => {
+  it('la consigne est dans chaque scan (photo et import), une seule fois, et interdit d\'inventer', () => {
+    for (const o of [{ nbImages: 1, isMulti: false }, { nbImages: 2, isMulti: true, consignesImport: true }]) {
+      expect(construirePromptTicket(o).split(CONSIGNE_ARTICLE_PESE)).toHaveLength(2);
+    }
+    expect(CONSIGNE_ARTICLE_PESE).toMatch(/N'invente JAMAIS un poids/);
+    expect(CONSIGNE_ARTICLE_PESE).toMatch(/0,276 kg x 1,99/);
+  });
+  it('cas réel (Intermarché Aix, 08/11) : banane 0,276 kg × 1,99 €/kg = 0,55 € gardée', () => {
+    const r = normaliserArticlesPeses({ products: [{ libelle_ticket: 'BANANE VRAC', qty: 1, total: 0.55, poids_kg: '0,276', prix_kg: 1.99 }] });
+    expect(r.products[0]).toMatchObject({ poids_kg: 0.276, prix_kg: 1.99 });
+  });
+  it('incohérent, incomplet ou impossible : les deux champs sont retirés, le reste intact', () => {
+    const r = normaliserArticlesPeses({ products: [
+      { libelle_ticket: 'A', total: 0.55, poids_kg: 0.5, prix_kg: 1.99 },
+      { libelle_ticket: 'B', total: 0.55, poids_kg: 0.276 },
+      { libelle_ticket: 'C', total: 0.55, poids_kg: 276, prix_kg: 1.99 },
+      { libelle_ticket: 'D', total: 2.1 },
+    ] });
+    for (const p of r.products) { expect(p).not.toHaveProperty('poids_kg'); expect(p).not.toHaveProperty('prix_kg'); }
+    expect(r.products.map((p: { libelle_ticket: string }) => p.libelle_ticket)).toEqual(['A', 'B', 'C', 'D']);
+  });
+  it('passe par la lecture complète', async () => {
+    const lu = { products: [{ libelle_ticket: 'BANANE VRAC', qty: 1, unit_price: 0.55, price: 0.55, total: 0.55, poids_kg: 0.276, prix_kg: 1.99 }] };
+    const journal = { log: vi.fn(), error: vi.fn() };
+    // deno-lint-ignore no-explicit-any
+    const r: any = await lireTicket({ corps: { imageBase64: 'AAAA' }, apiKey: 'k', fetchFn: vi.fn(async () => reponseOpenRouter(lu)) as unknown as typeof fetch, journal });
+    expect(r.products[0]).toMatchObject({ poids_kg: 0.276, prix_kg: 1.99 });
   });
 });

@@ -94,8 +94,10 @@ export function ressembleAuPoids(ligne) {
 // Le bouton « ⚖️ Prix au kilo » : ligne au poids qui n'a pas encore son prix
 // au kilo. `produit` = fiche reliée ({ type_unite }) ou null, `variante` =
 // format relié ou null.
-export function proposerEtiquette(ligne, produit = null, variante = null) {
+export function proposerEtiquette(ligne, produit = null, variante = null, pesee = null) {
   if (!ligne?.id || prixLigneTicket(ligne) == null) return false;
+  // Chantier 260 — le ticket imprime le poids et le prix au kilo : on le propose.
+  if (pesee && !produit) return true;
   if (produit) {
     if (produit.type_unite !== 'poids') return false;
     const auKilo = variante && Number(variante.quantite_nette) === 1 && String(variante.unite_quantite || '').toLowerCase() === 'kg';

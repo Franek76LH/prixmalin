@@ -9,6 +9,7 @@
 // QUAND MÊME par utilisateur_id : un compte administrateur peut avoir une
 // politique plus large, et l'historique doit rester celui de l'utilisateur.
 import { supabase } from './supabase';
+import { associerPesees, peseesDeLecture } from './articlesPesesTicket';
 import { chercherOffPourCreation, estProduitACompleter, SOUS_CATEGORIE_A_RECLASSER_ID } from './scanDepuisHistorique';
 
 const TAILLE_LOT = 150; // incident du 16/07 : un .in() trop long échoue (URL)
@@ -129,7 +130,15 @@ export async function chargerDetailTicket(ticketId) {
         .in('id', lot);
       for (const x of v || []) variantes[x.id] = x;
     }
-    return { lignes, produits, variantes, error: null };
+    // Chantier 260 — poids et prix au kilo imprimés sur le ticket (lecture
+    // conservée) : proposés d'office dans la feuille « ⚖️ Prix au kilo ».
+    let pesees = new Map();
+    try {
+      const { data: t } = await supabase.from('tickets').select('texte_ocr_brut').eq('id', ticketId).maybeSingle();
+      const lecture = t?.texte_ocr_brut ? JSON.parse(t.texte_ocr_brut) : null;
+      pesees = associerPesees(peseesDeLecture(lecture), lignes);
+    } catch { pesees = new Map(); }
+    return { lignes, produits, variantes, pesees, error: null };
   } catch (error) {
     return { lignes: [], produits: {}, variantes: {}, error };
   }

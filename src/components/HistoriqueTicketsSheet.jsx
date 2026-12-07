@@ -460,8 +460,8 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
     const sansCode = toutes.filter(estSansCodeBarres);
     const nb = toutes.filter(estAIdentifier).length;
     // Chantier 259 — « ⚖️ Prix au kilo » sur une ligne pesée sans prix au kilo.
-    const boutonEtiquette = (l, p = null, v = null, discret = false) => (proposerEtiquette(l, p, v) ? (
-      <button onClick={() => setEtiquette({ ligne: l, produit: p ? { id: l.produit_id, nom: p.nom_reference } : null })} disabled={!!enCours}
+    const boutonEtiquette = (l, p = null, v = null, discret = false) => (proposerEtiquette(l, p, v, detail?.pesees?.get?.(l.id) || null) ? (
+      <button onClick={() => setEtiquette({ ligne: l, produit: p ? { id: l.produit_id, nom: p.nom_reference } : null, pesee: detail?.pesees?.get?.(l.id) || null })} disabled={!!enCours}
         style={discret
           ? { background: 'none', border: 'none', padding: 0, marginTop: 2, marginLeft: 12, fontFamily: F, fontWeight: 800, fontSize: 11, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }
           : { width: '100%', marginTop: 8, padding: '11px', border: `2px solid ${enCours ? '#ccc' : VERT}`, borderRadius: 10, background: '#fff', color: enCours ? '#999' : VERT, fontFamily: F, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
@@ -685,6 +685,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
         <EtiquettePoidsSheet
           ligne={etiquette.ligne}
           produitInitial={etiquette.produit}
+          peseeTicket={etiquette.pesee}
           deps={depsEtiquettePoids}
           onFermer={() => setEtiquette(null)}
           onEnregistre={() => { setEtiquette(null); if (ticketOuvert?.id) rechargerDetail(ticketOuvert.id); }}

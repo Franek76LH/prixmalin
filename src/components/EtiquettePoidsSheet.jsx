@@ -43,12 +43,14 @@ function Champ({ libelle, valeur, onChange, suffixe }) {
 
 const texteNombre = (n, decimales) => (n == null ? '' : String(Number(n.toFixed(decimales))).replace('.', ','));
 
-export default function EtiquettePoidsSheet({ ligne, produitInitial = null, deps, convertirPhoto = null, onFermer, onEnregistre }) {
-  const [etape, setEtape] = useState('photo'); // photo | lecture | verif | succes
+export default function EtiquettePoidsSheet({ ligne, produitInitial = null, peseeTicket = null, deps, convertirPhoto = null, onFermer, onEnregistre }) {
+  // Chantier 260 — poids et prix au kilo déjà imprimés sur le ticket : on
+  // arrive directement sur la vérification.
+  const [etape, setEtape] = useState(peseeTicket ? 'verif' : 'photo'); // photo | lecture | verif | succes
   const [mode, setMode] = useState('photo'); // photo | main
-  const [poids, setPoids] = useState('');
-  const [prixKg, setPrixKg] = useState('');
-  const [libelleLu, setLibelleLu] = useState(null);
+  const [poids, setPoids] = useState(peseeTicket ? texteNombre(peseeTicket.poids_kg, 3) : '');
+  const [prixKg, setPrixKg] = useState(peseeTicket ? texteNombre(peseeTicket.prix_kg, 2) : '');
+  const [libelleLu, setLibelleLu] = useState(peseeTicket ? 'imprimé sur ton ticket' : null);
   const [produit, setProduit] = useState(produitInitial);
   const [terme, setTerme] = useState('');
   const [resultats, setResultats] = useState(null);
@@ -177,7 +179,7 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, deps
           )}
         </div>
 
-        {libelleLu && <div style={{ fontFamily: F, fontSize: 12, color: GRIS, marginBottom: 8 }}>Étiquette lue : {libelleLu}</div>}
+        {libelleLu && <div style={{ fontFamily: F, fontSize: 12, color: GRIS, marginBottom: 8 }}>{libelleLu === 'imprimé sur ton ticket' ? 'Poids et prix au kilo imprimés sur ton ticket' : `Étiquette lue : ${libelleLu}`}</div>}
 
         {mode === 'main' ? (
           <>
@@ -210,7 +212,7 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, deps
         </Bouton>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 18, marginTop: 12 }}>
           <button onClick={() => refFichier.current?.click()} style={{ background: 'none', border: 'none', fontFamily: F, fontWeight: 800, fontSize: 13, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }}>
-            📷 {mode === 'main' ? 'Photographier l\'étiquette' : 'Reprendre la photo'}
+            📷 {mode === 'main' || libelleLu === 'imprimé sur ton ticket' ? 'Photographier l\'étiquette' : 'Reprendre la photo'}
           </button>
           {mode !== 'main' && (
             <button onClick={() => { setMode('main'); setMessage(null); }} style={{ background: 'none', border: 'none', fontFamily: F, fontWeight: 800, fontSize: 13, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }}>

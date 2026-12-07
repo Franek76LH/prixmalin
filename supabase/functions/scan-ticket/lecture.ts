@@ -46,7 +46,7 @@ export const MODELE = MODELES_LECTURE[0];
 // en silence chez un autre hébergeur.
 export const FOURNISSEUR = { order: ["anthropic"], allow_fallbacks: false };
 
-export const VERSION_LECTURE = "articles-avec-remise";
+export const VERSION_LECTURE = "articles-peses";
 
 // ── Consignes ajoutées (après le texte v13, avant le catalogue) ────────────
 // L'exigence de ne rien oublier (RÈGLE ABSOLUE v13) reste en place, juste
@@ -119,6 +119,20 @@ SECTION "ARTICLES AVEC REMISE" (ex. Auchan) : certains tickets impriment, APRÈS
 - Vérification : la somme des "total" moins la somme des "remise" doit donner le total payé, et la somme des "qty" le nombre d'articles imprimé (s'il l'est).
 - "total_remises" reste le total des remises imprimé ("TOTAL REMISES -0,79" -> 0.79).`;
 
+// ── Articles PESÉS (chantier 260, 07/12) ─────────────────────────────────────
+// Fruits et légumes vendus au poids : beaucoup de tickets impriment, sous ou
+// sur la ligne de l'article, le poids et le prix au kilo (Intermarché Aix,
+// 08/11 : « BANANE VRAC 0,55 » puis « 0,276 kg x 1,99 €/kg »). Ce sont deux
+// chiffres IMPRIMÉS qui donnent le prix au kilo, comparable d'un magasin à
+// l'autre (le prix payé seul ne l'est pas).
+export const CONSIGNE_ARTICLE_PESE = `
+ARTICLE PESÉ (fruits, légumes, boucherie, fromage à la coupe…) : quand le ticket imprime, sur la ligne de l'article ou JUSTE en dessous, un POIDS et un PRIX AU KILO (ex. "0,276 kg x 1,99 €/kg", "0.512KG X 2.49EUR/KG", "Poids 0,340 kg  1,50 €/kg"), ajoute deux champs à l'objet de CET article dans "products" :
+- "poids_kg" (nombre) : le poids imprimé, en kilogrammes ("276 g" -> 0.276).
+- "prix_kg" (nombre) : le prix au kilo imprimé, en euros ("1,99 €/kg" -> 1.99).
+- Cette ligne de poids n'est JAMAIS un objet de "products" à elle seule, et ne change ni "qty" ni les prix de l'article (qty reste 1, total = le montant payé imprimé).
+- Ne confonds pas avec le FORMAT d'un produit emballé ("1KG", "500G" dans le libellé) : seuls un poids ET un prix au kilo imprimés ensemble comptent.
+- Si le ticket n'imprime pas ces deux chiffres, n'ajoute pas ces champs. N'invente JAMAIS un poids ni un prix au kilo, ne les calcule JAMAIS à partir du prix payé.`;
+
 // ── Construction des consignes ─────────────────────────────────────────────
 // Texte v13 recopié mécaniquement depuis index.ts (commit a771c7c) : seul
 // l'ajout CONSIGNES_ANTI_INVENTION, inséré juste avant le catalogue, diffère.
@@ -132,7 +146,8 @@ export function construirePromptTicket({
   consignesImport = false,
   remiseDeLigne = true,
   articlesAvecRemise = true,
-}: { nbImages: number; isMulti: boolean; refProducts?: ProduitRef[]; antiInvention?: boolean; consignesImport?: boolean; remiseDeLigne?: boolean; articlesAvecRemise?: boolean }): string {
+  articlePese = true,
+}: { nbImages: number; isMulti: boolean; refProducts?: ProduitRef[]; antiInvention?: boolean; consignesImport?: boolean; remiseDeLigne?: boolean; articlesAvecRemise?: boolean; articlePese?: boolean }): string {
   // Ajouts v14 : chaîne vide hors import, donc texte inchangé pour un scan photo.
   const v14 = (texte: string) => (consignesImport ? texte : "");
   const images = { length: nbImages };
@@ -143,7 +158,8 @@ export function construirePromptTicket({
     : `\nNormalise les noms abrégés (ex: LT DEMI ECR → Lait demi-écrémé).`;
   const ajout = (antiInvention ? CONSIGNES_ANTI_INVENTION : "")
     + (remiseDeLigne ? (consignesImport ? CONSIGNE_LIBELLE_REMISE_IMPORT : CONSIGNE_REMISE_DE_LIGNE) : "")
-    + (articlesAvecRemise ? CONSIGNE_ARTICLES_AVEC_REMISE : "");
+    + (articlesAvecRemise ? CONSIGNE_ARTICLES_AVEC_REMISE : "")
+    + (articlePese ? CONSIGNE_ARTICLE_PESE : "");
   return `${isMulti
                 ? `Ces ${images.length} images sont des morceaux successifs d'UN SEUL ticket de caisse, pris dans l'ordre de haut en bas. Les photos peuvent se CHEVAUCHER : un même produit peut apparaître en bas d'une photo et en haut de la suivante. Tu dois reconstituer UNE SEULE liste de produits, dans l'ordre, en supprimant les doublons dus au chevauchement (ne compte chaque produit qu'une seule fois). Le magasin et la date sont en général sur la première image.\n\n` + v14(CONSIGNE_V14_RECOLLAGE)
                 : ""}Analyse ce ticket de caisse et extrait les informations suivantes en JSON uniquement, sans texte avant ou après :
@@ -361,6 +377,9 @@ export async function lireTicket({
   // ligne (0 si absente), "libelle_remise" gardé seulement s'il y a une remise.
   // Aucun autre champ n'est touché.
   parsed = normaliserRemisesDeLigne(parsed);
+  // Chantier 260 — poids et prix au kilo d'un article pesé : gardés seulement
+  // s'ils redonnent le montant payé de la ligne.
+  parsed = normaliserArticlesPeses(parsed);
 
   // Empreinte des consignes réellement en ligne (18/11) : permet de vérifier
   // depuis le journal que le texte déployé est bien celui du dépôt.
@@ -386,6 +405,32 @@ export async function lireTicket({
     finish_reason: data.choices?.[0]?.finish_reason ?? null,
   }));
 
+  return parsed;
+}
+
+// Chantier 260 — « poids_kg » et « prix_kg » d'un article pesé : nombres
+// plausibles ET poids × prix au kilo = montant payé (à 3 centimes ou 5 % près,
+// même règle que enregistrer_prix_etiquette_poids). Sinon les deux champs sont
+// retirés : un poids douteux ne doit jamais devenir un prix au kilo.
+// deno-lint-ignore no-explicit-any
+export function normaliserArticlesPeses(parsed: any): any {
+  if (!parsed || !Array.isArray(parsed.products)) return parsed;
+  const num = (v: unknown) => {
+    const n = typeof v === "number" ? v : Number(String(v ?? "").replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  };
+  // deno-lint-ignore no-explicit-any
+  parsed.products = parsed.products.map((p: any) => {
+    if (!p || typeof p !== "object" || (p.poids_kg == null && p.prix_kg == null)) return p;
+    const poids = num(p.poids_kg);
+    const prixKg = num(p.prix_kg);
+    const total = num(p.total) ?? num(p.price);
+    const { poids_kg: _a, prix_kg: _b, ...reste } = p;
+    if (poids == null || prixKg == null || total == null || poids < 0.005 || poids > 30 || prixKg < 0.05 || prixKg > 300) return reste;
+    const calcule = Math.round(poids * prixKg * 100) / 100;
+    if (Math.abs(calcule - total) > Math.max(0.03, total * 0.05)) return reste;
+    return { ...reste, poids_kg: Math.round(poids * 1000) / 1000, prix_kg: Math.round(prixKg * 100) / 100 };
+  });
   return parsed;
 }
 

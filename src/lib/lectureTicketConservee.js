@@ -23,7 +23,9 @@ export const TAILLE_MAX_LECTURE = 60000;
 const CHAMPS = ['store', 'address', 'date', 'total_ticket', 'nombre_articles', 'total_remises',
   'captures_peut_etre_incompletes'];
 const CHAMPS_LIGNE = ['brand', 'name', 'libelle_ticket', 'confiance', 'format', 'quantite_nette', 'unite_quantite',
-  'nombre_unites', 'qty', 'unit_price', 'price', 'total', 'remise', 'libelle_remise'];
+  'nombre_unites', 'qty', 'unit_price', 'price', 'total', 'remise', 'libelle_remise',
+  // Chantier 260 — article pesé : poids et prix au kilo imprimés sur le ticket.
+  'poids_kg', 'prix_kg'];
 
 const garder = (objet, champs) => Object.fromEntries(
   champs.filter(c => objet?.[c] !== undefined && objet[c] !== null && objet[c] !== '').map(c => [c, objet[c]]),
