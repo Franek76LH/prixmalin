@@ -112,7 +112,7 @@ export type Etiquette = {
 
 export const LECTURE_VIDE = { verdict: "pas_d_etiquette", etiquettes_visibles: 0, etiquettes: [] as Etiquette[] };
 
-const normaliser = (s: string | null) => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const normaliser = (s: string | null) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 // Réponse du modèle -> lecture propre et contrôlée.
 export function analyserReponse(brut: string) {
