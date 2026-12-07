@@ -115,7 +115,7 @@ import { CLES_TESTEURS, estTesteurDeConfiance } from "./lib/accesTesteurs";
 import { compterAchats } from "./lib/habitudesAchat";
 import { lireMemoire, choixARetenir } from "./lib/memoireListe";
 import { choisirVarianteDite, compterAchatsVariantes, memeMarque, offreDeLaMarqueChoisie } from "./lib/marqueDite";
-import { choisirOffreSansFormat } from "./lib/offreSansFormat";
+import { formatDeReference, offreRameneeAuFormat } from "./lib/offreSansFormat";
 import { construireCarteSuggestion, compterAConfirmerParJour, jourArchive } from "./lib/suggestionsRattachement";
 import CarteSuggestion from "./components/CarteSuggestion";
 // Chantier 112 — un ticket scanné produit TOUJOURS une archive : on ne
@@ -6472,6 +6472,9 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
             parMagasin.get(p.magasin_id).push(p);
           });
 
+          // Chantier 264 — tous les magasins comparés sur la MÊME quantité : le
+          // format le plus courant du produit (offreSansFormat.js).
+          const reference = formatDeReference(candidats);
           parMagasin.forEach((lignesMagasin, magasinId) => {
             // Chantier 104 — une offre dont la quantité est inventée a un €/kg
             // faux, donc elle gagnerait ce duel pour de mauvaises raisons et
@@ -6485,7 +6488,8 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
             // qu'il n'est. On la garde et on la signale.
             // Chantier 263 — relevé le plus récent par format, et jamais un
             // prix « à la pièce » comparé à un prix au kilo (voir offreSansFormat.js).
-            const choisi = choisirOffreSansFormat(lignesMagasin);
+            // Chantier 264 — puis ramenée au format de référence (prix_compare).
+            const choisi = offreRameneeAuFormat(lignesMagasin, reference);
             if (!choisi) return;
 
             if (!regroupementEtendu[magasinId]) regroupementEtendu[magasinId] = [];
@@ -6547,7 +6551,8 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
         const prixLigne = ligne.prix;
         parItemMagasin.get(ligne.itemId)[magasinId] = {
           ...prixLigne,
-          price: prixLigne.prix_total,
+          // Chantier 264 — article « tous formats » : prix ramené au format courant.
+          price: prixLigne.prix_compare ?? prixLigne.prix_total,
           date: prixLigne.observe_le,
           store_address: prixLigne.adresse_magasin || '',
         };
@@ -6801,7 +6806,10 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
     const aVerifier = !prixEstFiable(p);
     const detail = aVerifier
       ? MENTION_PRIX_A_VERIFIER
-      : [item.qty > 1 ? `${p.price.toFixed(2)} € l'unité` : null, fmtUnitPrice(p.price, item.format) || null].filter(Boolean).join(' · ');
+      : p.ramene
+        // Chantier 264 — « tous formats » : on dit sur quelle quantité on compare.
+        ? [`pour ${p.ramene.libelle}`, `${p.ramene.unitaire.toFixed(2).replace('.', ',')} ${p.ramene.libelleUnite}`, item.qty > 1 ? `× ${item.qty}` : null].filter(Boolean).join(' · ')
+        : [item.qty > 1 ? `${p.price.toFixed(2)} € l'unité` : null, fmtUnitPrice(p.price, item.format) || null].filter(Boolean).join(' · ');
     // Chantier 198 — prix de plus de 6 mois : on le dit sur la ligne.
     const ancien = mentionPrixAncien(moisSiPrixAncien(p.date));
     return { id: item.id, nom: nomArticle(item), sousTitre, manquant: false, total: p.price * item.qty, detail, aVerifier, ancien, marqueMagasin: utiliserCore && p?.est_mdd === true };

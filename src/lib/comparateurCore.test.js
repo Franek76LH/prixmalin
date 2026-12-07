@@ -365,3 +365,11 @@ describe('faireCorrespondrePrix — non-régression (formats différents)', () =
     expect(resultat.correspondances).toEqual([]);
   });
 });
+
+describe('chantier 264 — total avec prix ramené', () => {
+  it('prix_compare remplace le prix du paquet dans le total', () => {
+    const cibles = [{ itemId: 'i1', item: { qty: 2 } }];
+    const r = calculerTotauxMagasins({ m1: [{ itemId: 'i1', prix: { prix_total: 6, prix_compare: 1 } }] }, cibles);
+    expect(r.m1.total).toBe(2);
+  });
+});

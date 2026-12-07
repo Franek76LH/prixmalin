@@ -189,7 +189,9 @@ export function calculerTotauxMagasins(regroupement, cibles) {
       const ligne = parItemId.get(cible.itemId);
       if (ligne) {
         const qty = Number(cible.item?.qty) || 1;
-        total += ligne.prix.prix_total * qty;
+        // Chantier 264 — article « tous formats » : prix ramené au format
+        // courant (prix_compare) ; sinon le prix du paquet, comme avant.
+        total += (ligne.prix.prix_compare ?? ligne.prix.prix_total) * qty;
         articlesTrouves.push({ itemId: cible.itemId, produit_id: cible.produit_id, prix: ligne.prix });
       } else {
         articlesManquants.push(cible);
