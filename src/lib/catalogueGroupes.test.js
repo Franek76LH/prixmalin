@@ -203,3 +203,33 @@ describe('jambon cuit après le rangement en base du 08/12 (chantier 266)', () =
     expect(lib.get(3)).toBe('-25 % de sel sans nitrite');
   });
 });
+
+describe('resumerPrixGroupe — moyenne, marques, photo (vignettes du 08/12)', () => {
+  const l = (produit_id, variante_produit_id, prix_total, g, nom_marque, extra = {}) =>
+    ({ produit_id, variante_produit_id, prix_total, quantite_nette: g, unite_quantite: 'g', nombre_unites: 1, nom_marque, est_mdd: false, slug_enseigne: 'leclerc', ...extra });
+
+  it('moyenne des produits : un format très relevé ne pèse pas plus qu\'un autre', () => {
+    const r = resumerPrixGroupe([
+      l(1, 'a', 1, 500, 'Barilla'), l(1, 'a', 1, 500, 'Barilla'), l(1, 'a', 1, 500, 'Barilla'), // 2 €/kg
+      l(1, 'b', 2, 500, 'Panzani'),                                                           // 4 €/kg
+    ], [1], 1);
+    expect(r.moyenne).toBeCloseTo(3);
+    expect(r.meilleur).toBeCloseTo(2);
+    expect(r.nbMarques).toBe(2);
+  });
+
+  it('toutes les marques distributeurs comptent pour une, et ne servent jamais de photo', () => {
+    const r = resumerPrixGroupe([
+      l(1, 'm1', 0.5, 500, 'Turini', { est_mdd: true }), l(1, 'm2', 0.6, 500, 'Carrefour', { est_mdd: true }),
+      l(1, 'b', 2, 500, 'Panzani'),
+    ], [1], 1);
+    expect(r.nbMarques).toBe(2);
+    expect(r.varianteVitrine).toBe('b');
+  });
+
+  it('aucun prix sûr : ni moyenne ni photo', () => {
+    const r = resumerPrixGroupe([l(1, 'a', 3, 1000, null, { quantite_fiable: false })], [1], 1);
+    expect(r.moyenne).toBeNull();
+    expect(r.varianteVitrine).toBeNull();
+  });
+});

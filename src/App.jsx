@@ -4357,7 +4357,7 @@ const libelleMarque = (cle) => (cle === CLE_MARQUE_ABSENTE ? LIBELLE_MARQUE_ABSE
 // Chantier 266 — `libelles` (Map id de fiche → intertitre) : fiches jumelles
 // réunies dans une même carte ; `intro` : la phrase d'explication n'est plus
 // répétée sous chaque carte (elle est dite une fois en haut de la liste).
-function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon = false, onOpenProduct, libelles = null, intro = true }) {
+function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon = false, onOpenProduct, libelles = null, intro = true, vignettes = false }) {
   const [prix,       setPrix]       = useState([]);
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState(null);
@@ -4365,6 +4365,7 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
   const [maintenant] = useState(() => Date.now());       // instant figé au montage (fraîcheur, pur au rendu)
   const [lightbox,   setLightbox]   = useState(null);    // Chantier 85 — URL OFF de l'agrandi, ou null
   const [voirSansPrix, setVoirSansPrix] = useState(false); // Chantier 266 — fiches sans prix repliées en bas
+  const [filtreSorte, setFiltreSorte] = useState(null);     // Chantier 266 — pastille de précision choisie (null = tout)
 
   const produitIds = useMemo(() => membres.map(m => m.id), [membres]);
   const sousFamilleParProduit = useMemo(() => {
@@ -4745,6 +4746,79 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
   const fichesSansPrix = precisionsVisibles ? [] : arbre.flatMap(s => s.sansPrix);
   const unSeulBloc = sortesAvecPrix.length === 1;
   const sansPrixOuvert = voirSansPrix || sortesAvecPrix.length === 0;
+
+  // Chantier 266 (vignettes façon drive, demande de François du 08/12) — les
+  // produits d'un type en GRILLE : une vignette par produit réel (marque +
+  // format), photo, prix du paquet, prix au kilo, « + ». Les précisions
+  // (« 5 % MG », « Complets »…) deviennent des pastilles de filtre.
+  if (vignettes) {
+    const nomsSortes = arbre.map(s => s.sorte);
+    const sortesVues = filtreSorte && nomsSortes.includes(filtreSorte) ? arbre.filter(s => s.sorte === filtreSorte) : arbre;
+    const produitsVus = sortesVues.flatMap(s => s.marques.flatMap(mq => mq.formats.map(f => ({ f, mq }))))
+      .sort((a, b) => (a.f.kgMin == null) - (b.f.kgMin == null) || (a.f.kgMin ?? a.f.paqMin) - (b.f.kgMin ?? b.f.paqMin));
+    const sansPrixVus = sortesVues.flatMap(s => s.sansPrix);
+    const plusieurs = (lo, hi) => Math.round(lo * 100) !== Math.round(hi * 100); // prix différents selon le magasin
+    const pastille = (actif) => ({ flex:"0 0 auto", fontFamily:F, fontSize:13, fontWeight:800, padding:"7px 13px", borderRadius:99, cursor:"pointer",
+      border:`1.5px solid ${actif ? M.brand : M.line}`, background: actif ? M.brandSoft : M.card, color: actif ? M.brand : M.ink2 });
+    return (
+      <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+        {lightbox && <LightboxPhoto offLarge={lightbox} onClose={()=>setLightbox(null)} />}
+        {loading && <div style={{ fontFamily:F, fontSize:13, color:M.ink3 }}>Chargement des prix…</div>}
+        {error && !loading && <div style={{ fontFamily:F, fontSize:13, color:M.brand, fontWeight:700 }}>⚠️ {error}</div>}
+        {!loading && !error && nomsSortes.length > 1 && (
+          <div style={{ display:"flex", gap:7, overflowX:"auto", paddingBottom:2 }}>
+            <button onClick={()=>setFiltreSorte(null)} style={pastille(!filtreSorte)}>Tout</button>
+            {nomsSortes.map(n => <button key={n} onClick={()=>setFiltreSorte(n)} style={pastille(filtreSorte === n)}>{n}</button>)}
+          </div>
+        )}
+        {!loading && !error && produitsVus.length === 0 && sansPrixVus.length === 0 && (
+          <div style={{ fontFamily:F, fontSize:13, color:M.ink3 }}>
+            {prix.length > 0 ? `${prix.length} prix relevé${prix.length>1?'s':''}, mais sans poids connu : pas encore de prix au kilo.` : "Pas encore de relevé de prix pour ce produit."}
+          </div>
+        )}
+        {!loading && !error && produitsVus.length > 0 && (
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:8 }}>
+            {produitsVus.map(({ f, mq }) => {
+              const mdd = !!f.mddMerged;
+              const q = itemDeFormat(f)?.qty ?? 0;
+              const fr = fraicheur(f.dateAncienne);
+              const marque = mq.nom === CLE_MARQUE_ABSENTE ? null : libelleMarque(mq.nom);
+              return (
+                <div key={`${mq.nom}|${mdd ? f.sig : f.varianteId}`} style={{ display:"flex", flexDirection:"column", background: q>0 ? M.greenSoft : M.card, border:`${q>0?'1.5px':'1px'} solid ${q>0?M.green:M.line}`, borderRadius:14, padding:10, minWidth:0 }}>
+                  <div style={{ height:92 }}>
+                    <PhotoProduit varianteId={mdd ? null : f.varianteId} taille="thumb" radius={9}
+                      onAgrandir={mdd ? null : (off)=>setLightbox(off)}
+                      fallback={<div style={{ width:"100%", height:"100%", borderRadius:9, background:M.thumb }} />} />
+                  </div>
+                  <div style={{ fontFamily:F, fontSize:11.5, fontWeight:800, color:M.ink3, marginTop:8, minHeight:15, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{marque || ''}</div>
+                  <div style={{ fontFamily:F, fontSize:13.5, fontWeight:800, color:M.ink, lineHeight:1.25 }}>{f.nomProduit}</div>
+                  <div style={{ fontFamily:F, fontSize:12, color:M.ink2, marginTop:1 }}>{f.label}</div>
+                  <div style={{ flex:1 }} />
+                  <div style={{ display:"flex", alignItems:"flex-end", justifyContent:"space-between", gap:6, marginTop:8 }}>
+                    <div style={{ minWidth:0 }}>
+                      <div style={{ fontFamily:F, fontWeight:800, fontSize:17, color:M.ink, letterSpacing:"-.3px", whiteSpace:"nowrap" }}>{plusieurs(f.paqMin, f.paqMax) ? 'dès ' : ''}{fmtEur(f.paqMin)} €</div>
+                      {f.kgMin == null
+                        ? <div style={{ fontFamily:F, fontSize:12, fontWeight:800, color:"#B8860B" }}>{MENTION_PRIX_A_VERIFIER}</div>
+                        : <div style={{ fontFamily:F, fontSize:12, fontWeight:800, color:M.green, whiteSpace:"nowrap" }}>{plusieurs(f.kgMin, f.kgMax) ? 'dès ' : ''}{fmtEur(f.kgMin)} {labelUnite(f.uniteRef)}</div>}
+                      {fr && <div style={{ fontFamily:F, fontSize:10.5, color: fr.type === 'stale' ? M.amberDeep : M.ink3, marginTop:1 }}>{fr.texte}</div>}
+                    </div>
+                    <div style={{ flex:"0 0 auto" }}>{blocCompteur(f, q)}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {!loading && !error && sansPrixVus.length > 0 && (
+          <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+            {produitsVus.length > 0 && <div style={{ fontFamily:F, fontWeight:700, fontSize:13.5, color:M.ink2 }}>Pas encore de prix comparable ({sansPrixVus.length})</div>}
+            {sansPrixVus.map(m => blocLigneSansPrix(m))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div style={{ paddingLeft:14, borderLeft:`2px solid ${M.line}`, marginLeft:6, display:"flex", flexDirection:"column", gap:14 }}>
       {lightbox && <LightboxPhoto offLarge={lightbox} onClose={()=>setLightbox(null)} />}
@@ -4809,17 +4883,15 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
   );
 }
 
-// Chantier 266 — carte d'un produit du catalogue (recherche ET rayons) : le
-// nom, le meilleur prix au kilo relevé, le nombre d'enseignes, et un « + » qui
-// ajoute le produit « tous formats » en un toucher. Toucher le nom déplie le
-// détail (FamilleDepliee) : précisions, marques, formats.
-function CarteProduitCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRemove, ouvert, onToggle, onOpenProduct, emoji, couleur, rayon }) {
+// Chantier 266 — VIGNETTE d'un type de produit (recherche ET rayons), façon
+// drive : photo, nom (« Spaghetti »), prix au kilo MOYEN toutes marques, « dès »,
+// nombre de marques, et un « + » qui ajoute le type « toutes marques, tous
+// formats » — exactement ce que fait le micro quand on dicte « spaghetti ».
+// Toucher la vignette ouvre les produits du type (DetailTypeCatalogue).
+function VignetteTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRemove, onOuvrir, emoji, rayon }) {
   const F = "'Nunito',sans-serif";
   const ids = useMemo(() => groupe.membres.map(m => m.id), [groupe]);
   const resume = useMemo(() => resumerPrixGroupe(lignesPrix, ids, groupe.base.id), [lignesPrix, ids, groupe]);
-  // Intertitres : la précision seule (« 5 % MG »), sans la marque.
-  const libelles = useMemo(() => libellesAffichage(groupe, lignesPrix), [groupe, lignesPrix]);
-  // « Tous formats » de la fiche de base : la ligne de liste sans format précis.
   const item = items.find(i => i.produit_id === groupe.base.id && !i.variante_produit_id);
   const q = item?.qty ?? 0;
   const [occupe, setOccupe] = useState(false);
@@ -4836,49 +4908,66 @@ function CarteProduitCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onR
     } finally { setOccupe(false); }
   };
   const fmt = (n) => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const sousLigne = [
-    rayon,
-    resume.nbEnseignes > 0 ? `${resume.nbEnseignes} enseigne${resume.nbEnseignes>1?'s':''}` : null,
+  const unite = resume.unite === 'L' ? '€/L' : '€/kg';
+  const detail = [
+    resume.meilleur != null && Math.round(resume.meilleur * 100) !== Math.round(resume.moyenne * 100) ? `dès ${fmt(resume.meilleur)}` : null,
+    resume.nbMarques > 0 ? `${resume.nbMarques} marque${resume.nbMarques>1?'s':''}` : null,
   ].filter(Boolean).join(' · ');
   return (
-    <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
-      <div style={{ display:"flex", alignItems:"center", gap:8, background:C.white, border:`1px solid ${ouvert?C.blue:C.grayLight}`, borderRadius:12, padding:"8px 10px 8px 14px", boxShadow:"0 1px 4px rgba(0,0,0,0.06)" }}>
-        <button onClick={onToggle} aria-expanded={ouvert}
-          style={{ flex:1, minWidth:0, display:"flex", alignItems:"center", gap:12, background:"none", border:"none", padding:"4px 0", cursor:"pointer", textAlign:"left" }}>
-          <span style={{ fontSize:22 }}>{emoji}</span>
-          <span style={{ flex:1, minWidth:0 }}>
-            <span style={{ display:"block", fontFamily:F, fontWeight:800, fontSize:14, color:C.text }}>{groupe.base.nom_reference}</span>
-            {sousLigne && <span style={{ display:"block", fontFamily:F, fontSize:11, color:couleur, fontWeight:700, marginTop:2 }}>{sousLigne}</span>}
-          </span>
-          <span style={{ flex:"0 0 auto", textAlign:"right" }}>
-            {resume.meilleur != null ? (
-              <>
-                <span style={{ display:"block", fontFamily:F, fontSize:10.5, color:C.gray, fontWeight:700, lineHeight:1 }}>dès</span>
-                <span style={{ display:"block", fontFamily:F, fontWeight:800, fontSize:14, color:"#12854B", whiteSpace:"nowrap" }}>{fmt(resume.meilleur)} {resume.unite === 'L' ? '€/L' : '€/kg'}</span>
-              </>
-            ) : (
-              <span style={{ fontFamily:F, fontSize:11.5, color:C.gray, fontWeight:700, whiteSpace:"nowrap" }}>
-                {resume.nbPrix > 0 ? `${resume.nbPrix} prix relevé${resume.nbPrix>1?'s':''}` : ''}
-              </span>
-            )}
-          </span>
-          <span style={{ fontFamily:F, fontSize:16, color:C.gray, transform: ouvert?"rotate(90deg)":"none", transition:"transform 0.15s" }}>›</span>
+    <div style={{ display:"flex", flexDirection:"column", background: q>0 ? "#E7F5ED" : C.white, border:`${q>0?'1.5px':'1px'} solid ${q>0?"#12854B":C.grayLight}`, borderRadius:14, padding:10, minWidth:0, boxShadow:"0 1px 4px rgba(0,0,0,0.05)" }}>
+      <button onClick={onOuvrir} aria-label={`Voir ${groupe.base.nom_reference}`}
+        style={{ display:"flex", flexDirection:"column", alignItems:"stretch", background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left", minWidth:0 }}>
+        <div style={{ height:84 }}>
+          <PhotoProduit varianteId={resume.varianteVitrine} taille="thumb" radius={9}
+            fallback={<div style={{ width:"100%", height:"100%", borderRadius:9, background:"#F6F2E9", display:"grid", placeItems:"center", fontSize:34 }}>{emoji}</div>} />
+        </div>
+        <span style={{ fontFamily:F, fontWeight:800, fontSize:14.5, color:C.text, lineHeight:1.2, marginTop:8 }}>{groupe.base.nom_reference}</span>
+        {rayon && <span style={{ fontFamily:F, fontSize:11, color:C.gray, fontWeight:700, marginTop:1 }}>{rayon}</span>}
+      </button>
+      <div style={{ flex:1 }} />
+      <div style={{ display:"flex", alignItems:"flex-end", justifyContent:"space-between", gap:6, marginTop:8 }}>
+        <button onClick={onOuvrir} tabIndex={-1} aria-hidden="true" style={{ flex:1, minWidth:0, background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left" }}>
+          {resume.moyenne != null ? (
+            <>
+              <span style={{ display:"block", fontFamily:F, fontSize:10.5, color:C.gray, fontWeight:700, lineHeight:1.1 }}>en moyenne</span>
+              <span style={{ display:"block", fontFamily:F, fontWeight:800, fontSize:16, color:"#12854B", whiteSpace:"nowrap", letterSpacing:"-.3px" }}>{fmt(resume.moyenne)} <span style={{ fontSize:12 }}>{unite}</span></span>
+            </>
+          ) : (
+            <span style={{ display:"block", fontFamily:F, fontSize:12, color:C.gray, fontWeight:700 }}>
+              {resume.nbPrix > 0 ? `${resume.nbPrix} prix relevé${resume.nbPrix>1?'s':''}` : "Pas encore de prix"}
+            </span>
+          )}
         </button>
         {q === 0 ? (
           <button onClick={()=>changer(+1)} disabled={occupe} aria-label={`Ajouter ${groupe.base.nom_reference} à ma liste`}
             style={{ flex:"0 0 auto", width:40, height:40, borderRadius:"50%", border:"none", background:"#F5C13B", color:"#4A3800", fontSize:21, fontWeight:700, cursor:"pointer", display:"grid", placeItems:"center", fontFamily:F }}>＋</button>
         ) : (
           <div style={{ flex:"0 0 auto", display:"flex", alignItems:"center", background:"#12854B", borderRadius:99, padding:2 }}>
-            <button onClick={()=>changer(-1)} disabled={occupe} aria-label="Retirer un" style={{ width:32, height:36, border:"none", background:"transparent", color:"#fff", fontSize:20, fontWeight:800, cursor:"pointer", fontFamily:F, lineHeight:1 }}>−</button>
-            <span style={{ minWidth:20, textAlign:"center", color:"#fff", fontWeight:800, fontSize:15, fontFamily:F }}>{q}</span>
-            <button onClick={()=>changer(+1)} disabled={occupe} aria-label="Ajouter un" style={{ width:32, height:36, border:"none", background:"transparent", color:"#fff", fontSize:20, fontWeight:800, cursor:"pointer", fontFamily:F, lineHeight:1 }}>＋</button>
+            <button onClick={()=>changer(-1)} disabled={occupe} aria-label="Retirer un" style={{ width:28, height:36, border:"none", background:"transparent", color:"#fff", fontSize:20, fontWeight:800, cursor:"pointer", fontFamily:F, lineHeight:1 }}>−</button>
+            <span style={{ minWidth:18, textAlign:"center", color:"#fff", fontWeight:800, fontSize:15, fontFamily:F }}>{q}</span>
+            <button onClick={()=>changer(+1)} disabled={occupe} aria-label="Ajouter un" style={{ width:28, height:36, border:"none", background:"transparent", color:"#fff", fontSize:20, fontWeight:800, cursor:"pointer", fontFamily:F, lineHeight:1 }}>＋</button>
           </div>
         )}
       </div>
-      {ouvert && (
-        <FamilleDepliee membres={groupe.membres} libelles={libelles} intro={false} items={items}
-          onAdd={onAdd} onUpdate={onUpdate} onRemove={onRemove} modeRayon onOpenProduct={onOpenProduct} />
-      )}
+      {detail && <div style={{ fontFamily:F, fontSize:11, color:C.gray, fontWeight:700, marginTop:4 }}>{detail}</div>}
+    </div>
+  );
+}
+
+// Chantier 266 — les produits d'un type (« Spaghetti » → ses marques et ses
+// formats), en vignettes. Le « ← » ramène à la liste d'où l'on vient.
+function DetailTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRemove, onRetour, onOpenProduct }) {
+  const F = "'Nunito',sans-serif";
+  useFermerParRetour(onRetour); // le retour du téléphone ramène à la liste
+  // Pastilles : la précision seule (« 5 % MG »), sans la marque.
+  const libelles = useMemo(() => libellesAffichage(groupe, lignesPrix), [groupe, lignesPrix]);
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:12, marginBottom:20 }}>
+      <button onClick={onRetour} style={{ alignSelf:"flex-start", display:"flex", alignItems:"center", gap:6, background:"none", border:"none", cursor:"pointer", fontFamily:F, fontWeight:700, fontSize:14, color:C.gray, padding:0 }}>← Retour</button>
+      <div style={{ fontFamily:F, fontWeight:900, fontSize:18, color:C.text }}>{groupe.base.nom_reference}</div>
+      <div style={{ fontFamily:F, fontSize:12, color:C.gray, fontStyle:"italic", lineHeight:1.4 }}>Prix relevés en magasin par la communauté, du moins cher au plus cher au kilo — vérifie en rayon.</div>
+      <FamilleDepliee membres={groupe.membres} libelles={libelles} intro={false} vignettes items={items}
+        onAdd={onAdd} onUpdate={onUpdate} onRemove={onRemove} modeRayon onOpenProduct={onOpenProduct} />
     </div>
   );
 }
@@ -4904,10 +4993,8 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
   const [searchResults,   setSearchResults]   = useState([]);
   const [searching,       setSearching]       = useState(false);
   const [searchError,     setSearchError]     = useState(null);
-  // Chantier « famille » — familles dépliées dans les RAYONS (chantier 86).
-  const [openFamilles,    setOpenFamilles]    = useState(new Set());
-  // Chantier 88 (suite) — fiches dépliées dans les résultats de RECHERCHE (à plat).
-  const [openFiches,      setOpenFiches]      = useState(new Set());
+  // Chantier 266 — type de produit ouvert (ses marques et formats en vignettes).
+  const [typeOuvert,      setTypeOuvert]      = useState(null); // { groupe, lignes: 'recherche' | 'rayon' }
   const searchSeq = useRef(0);
   const champRechercheRef = useRef(null); // Chantier 104c — refocus après effacement
   // Chantier 266 — prix des fiches affichées (une lecture groupée), pour dire
@@ -4923,17 +5010,6 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
     return reponses.flat();
   }, []);
 
-  const toggleFamille = (fam) => setOpenFamilles(prev => {
-    const next = new Set(prev);
-    next.has(fam) ? next.delete(fam) : next.add(fam);
-    return next;
-  });
-  const toggleFiche = (id) => setOpenFiches(prev => {
-    const next = new Set(prev);
-    next.has(id) ? next.delete(id) : next.add(id);
-    return next;
-  });
-
   // Chantier 266 — Recherche : UNE carte par produit de base. Les fiches
   // jumelles (même rayon, même nom de base) sont réunies dans la carte, les
   // résultats trouvés par autre chose que leur nom passent après (« Résultats
@@ -4945,31 +5021,9 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
     [searchResults, requeteResultats]
   );
 
-  // Chantier 86 — RAYON (niveau 3) : parent « famille » comme la recherche.
-  // Entrées ORDONNÉES (tri nom_reference conservé) : un bloc « famille » prend la
-  // position de sa 1re fiche ; les fiches SANS famille forment des « runs »
-  // contigus rendus par un FamilleDepliee à plat. Générique (aucune famille en
-  // dur). Mémoïsé sur `produits` : les tableaux `membres` restent STABLES, sinon
-  // chaque FamilleDepliee rechargerait ses prix à chaque rendu.
-  const entreesRayon = useMemo(() => {
-    const entrees = [];
-    const idxFamille = new Map();
-    let flatRun = null;
-    for (const p of produits) {
-      const fam = (p.famille || '').trim();
-      if (fam) {
-        flatRun = null; // coupe le run de fiches sans famille
-        if (idxFamille.has(fam)) entrees[idxFamille.get(fam)].membres.push(p);
-        else { idxFamille.set(fam, entrees.length); entrees.push({ type: 'famille', famille: fam, membres: [p] }); }
-      } else {
-        if (!flatRun) { flatRun = { type: 'flat', membres: [] }; entrees.push(flatRun); }
-        flatRun.membres.push(p);
-      }
-    }
-    // Chantier 266 — fiches sans famille : une carte par produit de base.
-    for (const e of entrees) if (e.type === 'flat') e.groupes = regrouperFiches(e.membres);
-    return entrees;
-  }, [produits]);
+  // Chantier 266 — RAYON : la même grille de types qu'en recherche. Remplace
+  // les accordéons de famille du chantier 86 (un seul écran partout).
+  const groupesRayon = useMemo(() => regrouperFiches(produits), [produits]);
 
   const totalInList = items.filter(i=>!i.checked).length;
 
@@ -5032,7 +5086,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
     setProduits([]); setOpenProduct(null);
     setProdLoading(true); setProdError(null);
     setPrixRayon([]);
-    setOpenFiches(new Set()); // une carte dépliée en recherche ne reste pas ouverte dans le rayon
+    setTypeOuvert(null);
     const maSeq = ++rayonSeq.current;
     supabase.from('produits')
       .select('id, sous_categorie_id, nom_reference, slug, type_unite, unite_base, famille, sous_famille')
@@ -5091,6 +5145,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       // toutes les fiches de famille « Pâtes » car elles matchent le terme.
       const parId = new Map((data || []).map(p => [p.id, p]));
       setPrixRecherche([]);
+      setTypeOuvert(null);
       setRequeteResultats(q);
       setSearchResults(ids.map(id => parId.get(id)).filter(Boolean)); // ordre de pertinence du RPC
       setSearching(false);
@@ -5131,6 +5186,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
             const val = e.target.value;
             setSearchQuery(val);
             if (val.trim().length < 2) {
+              setTypeOuvert(null);
               searchSeq.current++; // invalide toute requête en cours
               setSearchResults([]);
               setSearchError(null);
@@ -5143,6 +5199,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
           champRef={champRechercheRef}
           onEffacer={() => {
             setSearchQuery("");
+            setTypeOuvert(null);
             searchSeq.current++;
             setSearchResults([]);
             setSearchError(null);
@@ -5165,33 +5222,38 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
           <button onClick={()=>runSearch(searchQuery.trim())} style={{ background:"none", border:"none", color:C.blue, fontWeight:700, cursor:"pointer", fontSize:13, textDecoration:"underline" }}>Réessayer</button>
         </div>
       )}
-      {!searching && !searchError && searchResults.length > 0 && (
+      {/* Chantier 266 — produits d'un type ouvert (depuis la recherche ou un rayon). */}
+      {typeOuvert && (
+        <DetailTypeCatalogue groupe={typeOuvert.groupe} lignesPrix={typeOuvert.lignes === 'rayon' ? prixRayon : prixRecherche}
+          items={items} onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
+          onRetour={()=>setTypeOuvert(null)} onOpenProduct={setOpenProduct} />
+      )}
+      {!typeOuvert && !searching && !searchError && searchResults.length > 0 && (
         <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:20 }}>
-          {/* Chantier 266 — une carte par produit de base : prix « dès », nombre
-              d'enseignes, « + » direct ; le détail se déplie sous la carte. */}
-          <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.gray, fontStyle:"italic", lineHeight:1.4 }}>Prix au kilo relevés en magasin par la communauté — vérifie en rayon.</div>
-          {[...groupesRecherche.directs, ...groupesRecherche.proches].map((g, idx) => {
-            const r = g.base;
-            const pres = getCategoryPresentation(r.sous_categories?.categories || {});
-            // Chantier 88 (suite 2) — libellé = RAYON (sous-catégorie), plus proche
-            // d'un drive que la grande catégorie.
-            const rayon = r.sous_categories?.nom || r.sous_categories?.categories?.nom || null;
-            const premierProche = groupesRecherche.proches.length > 0 && idx === groupesRecherche.directs.length;
-            return (
-              <Fragment key={g.cle}>
-                {premierProche && (
-                  <div style={{ fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:12.5, color:C.gray, marginTop:8 }}>Résultats proches</div>
-                )}
-                <CarteProduitCatalogue groupe={g} lignesPrix={prixRecherche} items={items}
-                  onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
-                  ouvert={openFiches.has(g.cle)} onToggle={()=>toggleFiche(g.cle)} onOpenProduct={setOpenProduct}
-                  emoji={pres.emoji} couleur={pres.color} rayon={rayon} />
-              </Fragment>
-            );
-          })}
+          {/* Chantier 266 — grille de vignettes façon drive : un type de produit
+              par vignette, prix au kilo moyen, « + » direct. */}
+          <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.gray, fontStyle:"italic", lineHeight:1.4 }}>Prix au kilo moyens relevés en magasin par la communauté — vérifie en rayon.</div>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:8 }}>
+            {[...groupesRecherche.directs, ...groupesRecherche.proches].map((g, idx) => {
+              const r = g.base;
+              const pres = getCategoryPresentation(r.sous_categories?.categories || {});
+              const rayon = r.sous_categories?.nom || r.sous_categories?.categories?.nom || null;
+              const premierProche = groupesRecherche.proches.length > 0 && idx === groupesRecherche.directs.length;
+              return (
+                <Fragment key={g.cle}>
+                  {premierProche && (
+                    <div style={{ gridColumn:"1 / -1", fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:12.5, color:C.gray, marginTop:8 }}>Résultats proches</div>
+                  )}
+                  <VignetteTypeCatalogue groupe={g} lignesPrix={prixRecherche} items={items}
+                    onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
+                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'recherche' })} emoji={pres.emoji} rayon={rayon} />
+                </Fragment>
+              );
+            })}
+          </div>
         </div>
       )}
-      {!searching && !searchError && searchQuery.trim().length >= 2 && searchResults.length === 0 && (
+      {!typeOuvert && !searching && !searchError && searchQuery.trim().length >= 2 && searchResults.length === 0 && (
         <div style={{ background:C.grayLight, borderRadius:12, padding:"16px", textAlign:"center", marginBottom:16 }}>
           <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:13, color:C.gray }}>Aucun produit trouvé pour « {searchQuery} »</div>
         </div>
@@ -5215,7 +5277,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       )}
 
       {/* Niveau 1 : Catégories */}
-      {!selectedCat && (
+      {!typeOuvert && !selectedCat && (
         <>
           {catLoading && <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:13, color:C.gray, textAlign:"center", padding:"20px 0" }}>Chargement…</div>}
           {catError && !catLoading && (
@@ -5261,7 +5323,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       )}
 
       {/* Niveau 2 : Sous-catégories */}
-      {selectedCat && !selectedSousCat && (
+      {!typeOuvert && selectedCat && !selectedSousCat && (
         <div>
           <button onClick={backToCategories} style={{ display:"flex", alignItems:"center", gap:6, background:"none", border:"none", cursor:"pointer", marginBottom:16, fontFamily:"'Nunito',sans-serif", fontWeight:700, fontSize:14, color:C.gray }}>
             ← Catégories
@@ -5292,7 +5354,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       )}
 
       {/* Niveau 3 : Produits */}
-      {selectedSousCat && (
+      {!typeOuvert && selectedSousCat && (
         <div>
           <button onClick={backToSousCategories} style={{ display:"flex", alignItems:"center", gap:6, background:"none", border:"none", cursor:"pointer", marginBottom:16, fontFamily:"'Nunito',sans-serif", fontWeight:700, fontSize:14, color:C.gray }}>
             ← {selectedCat?.nom}
@@ -5308,58 +5370,18 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
           {!prodLoading && !prodError && produits.length === 0 && (
             <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:13, color:C.gray, textAlign:"center", padding:"20px 0" }}>Aucun produit disponible.</div>
           )}
-          {/* Chantier 84 — le rayon affiche LE MÊME comparateur que la recherche
-              (FamilleDepliee, mode rayon). Fiches sans relevé gardées en repli.
-              Chantier 86 — niveau parent « famille » : les fiches avec une famille
-              sont regroupées sous un accordéon (comme la recherche) ; les fiches
-              sans famille restent à plat. Si aucune famille -> un seul FamilleDepliee. */}
+          {/* Chantier 266 — le rayon affiche la même grille de types que la recherche. */}
           {!prodLoading && !prodError && produits.length > 0 && (
             <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
-              <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.gray, fontStyle:"italic", lineHeight:1.4 }}>Prix au kilo relevés en magasin par la communauté — vérifie en rayon.</div>
-              {entreesRayon.map((e, i) => {
-                if (e.type === 'flat') {
-                  // Chantier 266 — même carte qu'en recherche (prix, « + », détail déplié).
-                  const presRayon = getCategoryPresentation(selectedCat || {});
-                  return (
-                    <Fragment key={`flat-${i}`}>
-                      {(e.groupes || []).map(g => (
-                        <CarteProduitCatalogue key={g.cle} groupe={g} lignesPrix={prixRayon} items={items}
-                          onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
-                          ouvert={openFiches.has(g.cle)} onToggle={()=>toggleFiche(g.cle)} onOpenProduct={setOpenProduct}
-                          emoji={presRayon.emoji} couleur={presRayon.color} rayon={null} />
-                      ))}
-                    </Fragment>
-                  );
-                }
-                // Bloc parent « famille » — même rendu/interaction que l'accordéon
-                // de la recherche (openFamilles/toggleFamille réutilisés).
-                const ouvert = openFamilles.has(e.famille);
-                const presFam = getCategoryPresentation(selectedCat || {});
-                const resumeFam = resumerPrixGroupe(prixRayon, e.membres.map(m => m.id));
-                return (
-                  <div key={`fam-${e.famille}`} style={{ display:"flex", flexDirection:"column", gap:6 }}>
-                    <button onClick={()=>toggleFamille(e.famille)}
-                      style={{ display:"flex", alignItems:"center", gap:12, background:C.white, border:`1px solid ${ouvert?C.blue:C.grayLight}`, borderRadius:12, padding:"12px 14px", cursor:"pointer", textAlign:"left", boxShadow:"0 1px 4px rgba(0,0,0,0.06)" }}>
-                      <span style={{ fontSize:22 }}>{presFam.emoji}</span>
-                      <div style={{ flex:1 }}>
-                        <div style={{ fontFamily:"'Nunito',sans-serif", fontWeight:900, fontSize:14, color:C.text }}>{e.famille}</div>
-                        <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:11, color:presFam.color, fontWeight:700, marginTop:2 }}>{ouvert ? "Masquer les variétés" : "Voir les variétés"}</div>
-                      </div>
-                      {resumeFam.meilleur != null && (
-                        <span style={{ textAlign:"right" }}>
-                          <span style={{ display:"block", fontFamily:"'Nunito',sans-serif", fontSize:10.5, color:C.gray, fontWeight:700, lineHeight:1 }}>dès</span>
-                          <span style={{ display:"block", fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:14, color:"#12854B", whiteSpace:"nowrap" }}>{resumeFam.meilleur.toLocaleString('fr-FR', { minimumFractionDigits:2, maximumFractionDigits:2 })} {resumeFam.unite === 'L' ? '€/L' : '€/kg'}</span>
-                        </span>
-                      )}
-                      <span style={{ fontFamily:"'Nunito',sans-serif", fontSize:16, color:C.gray, transform: ouvert?"rotate(90deg)":"none", transition:"transform 0.15s" }}>›</span>
-                    </button>
-                    {ouvert && (
-                      <FamilleDepliee membres={e.membres} items={items} onAdd={addItem} intro={false}
-                        onUpdate={onUpdate} onRemove={onRemove} modeRayon onOpenProduct={setOpenProduct} />
-                    )}
-                  </div>
-                );
-              })}
+              <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.gray, fontStyle:"italic", lineHeight:1.4 }}>Prix au kilo moyens relevés en magasin par la communauté — vérifie en rayon.</div>
+              <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:8 }}>
+                {groupesRayon.map(g => (
+                  <VignetteTypeCatalogue key={g.cle} groupe={g} lignesPrix={prixRayon} items={items}
+                    onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
+                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'rayon' })}
+                    emoji={getCategoryPresentation(selectedCat || {}).emoji} rayon={null} />
+                ))}
+              </div>
             </div>
           )}
         </div>

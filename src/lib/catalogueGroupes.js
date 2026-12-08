@@ -149,39 +149,65 @@ export function classerGroupes(groupes, requete) {
   return { directs, proches };
 }
 
-// Résumé de prix affiché sur une carte repliée, à partir des lignes de
-// prix_comparables des fiches du groupe.
-//   meilleur  : plus petit prix au kilo / litre SÛR (jamais une quantité inventée) ;
+// Résumé de prix affiché sur la vignette d'un type de produit, à partir des
+// lignes de prix_comparables des fiches du groupe.
+//   moyenne   : prix au kilo / litre MOYEN, toutes marques (demande de François,
+//               08/12) — moyenne des produits, chaque produit (format) comptant
+//               une fois quel que soit son nombre de relevés ;
+//   meilleur  : plus petit prix au kilo / litre ;
+//   (les deux ne lisent que des prix SÛRS, jamais une quantité inventée)
 //   unite     : 'kg' ou 'L' ;
+//   nbMarques : marques différentes (toutes les marques distributeurs = une) ;
 //   nbEnseignes, nbPrix : sur tous les relevés du groupe ;
+//   varianteVitrine : format le moins cher d'une marque nommée (pour la photo ;
+//               jamais une marque distributeur : on ne désigne pas une enseigne) ;
 //   mddSeulement : la fiche de base n'a que des marques distributeurs.
 export function resumerPrixGroupe(lignes, idsMembres, idBase = null) {
   const ids = new Set(idsMembres || []);
   const miennes = (lignes || []).filter(l => l && ids.has(l.produit_id));
   const enseignes = new Set();
+  const marques = new Set();
   const parUnite = new Map();
   let nationaleBase = false, mddBase = false;
   for (const l of miennes) {
     enseignes.add(l.slug_enseigne || l.nom_enseigne || l.magasin_id);
+    if (l.est_mdd === true) marques.add('\u0000mdd');
+    else if (l.nom_marque && String(l.nom_marque).trim()) marques.add(normaliserTexte(l.nom_marque).trim());
     if (idBase != null && l.produit_id === idBase) {
       if (l.est_mdd === true) mddBase = true; else nationaleBase = true;
     }
     if (!prixEstFiable(l)) continue;
     const ref = calculerPrixReferenceParUnite(l);
     if (!ref) continue;
-    const e = parUnite.get(ref.unite) || { min: Infinity, nb: 0 };
+    const e = parUnite.get(ref.unite) || { min: Infinity, nb: 0, parVariante: new Map(), vitrine: null, minVitrine: Infinity };
     e.nb += 1;
     if (ref.valeur < e.min) e.min = ref.valeur;
+    const cle = l.variante_produit_id ?? `sans-${l.produit_id}`;
+    const v = e.parVariante.get(cle) || { somme: 0, nb: 0 };
+    v.somme += ref.valeur; v.nb += 1;
+    e.parVariante.set(cle, v);
+    if (l.est_mdd !== true && l.variante_produit_id && l.nom_marque && ref.valeur < e.minVitrine) {
+      e.minVitrine = ref.valeur; e.vitrine = l.variante_produit_id;
+    }
     parUnite.set(ref.unite, e);
   }
   // Unité la plus relevée (jamais un mélange kilo / litre).
   let unite = null;
   for (const [u, e] of parUnite) if (!unite || e.nb > parUnite.get(unite).nb) unite = u;
+  const retenu = unite ? parUnite.get(unite) : null;
+  let moyenne = null;
+  if (retenu) {
+    const moyennes = [...retenu.parVariante.values()].map(v => v.somme / v.nb);
+    moyenne = moyennes.reduce((t, x) => t + x, 0) / moyennes.length;
+  }
   return {
-    meilleur: unite ? parUnite.get(unite).min : null,
+    moyenne,
+    meilleur: retenu ? retenu.min : null,
     unite,
+    nbMarques: marques.size,
     nbEnseignes: enseignes.size,
     nbPrix: miennes.length,
+    varianteVitrine: retenu ? retenu.vitrine : null,
     mddSeulement: mddBase && !nationaleBase,
   };
 }
