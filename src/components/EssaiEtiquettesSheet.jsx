@@ -17,6 +17,7 @@ import {
   titreResultat, conseilResultat, euros, prixUnite, bilanSeance, MESSAGES_VERDICT,
 } from '../lib/etiquettesRayon';
 import { avecDelai } from '../lib/fileEtiquettes';
+import { bilanRapprochement, messageRapprochement, LIBELLES_STATUT } from '../lib/rapprochementEtiquettes';
 
 function chargerImage(fichier) {
   return new Promise((resolve, reject) => {
@@ -61,7 +62,10 @@ function Bouton({ children, onClick, plein = true, couleur = T.rouge, desactive 
   );
 }
 
-function LigneEtiquette({ e }) {
+const COULEURS_STATUT = { pret: T.vert, a_ranger: '#9A5B00', trop_loin: T.texteLeger, ecarte: '#B3261E' };
+
+// Chantier 269 (lot 1, à blanc) — `r` : ce que deviendrait cette étiquette.
+function LigneEtiquette({ e, r = null }) {
   const unite = prixUnite(e);
   return (
     <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 0', borderBottom: `1px solid ${T.trait}` }}>
@@ -73,6 +77,11 @@ function LigneEtiquette({ e }) {
           {[e.format, unite, e.code_barres ? `code ${e.code_barres}` : null].filter(Boolean).join(' · ') || 'format non lu'}
         </div>
         {e.promo && <div style={{ fontFamily: T.police, fontSize: 12, fontWeight: 800, color: '#9A5B00' }}>🏷️ {e.promo}</div>}
+        {r && (
+          <div style={{ fontFamily: T.police, fontSize: 12, fontWeight: 800, color: COULEURS_STATUT[r.statut] || T.texteDoux, marginTop: 2 }}>
+            {r.statut === 'pret' ? '✓ ' : ''}{LIBELLES_STATUT[r.statut]}{r.nom ? ` → ${r.nom}` : ''} <span style={{ fontWeight: 600, color: T.texteLeger }}>({r.motif})</span>
+          </div>
+        )}
       </div>
       <div style={{ textAlign: 'right', flexShrink: 0 }}>
         <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 15, color: T.texte }}>{e.prix != null ? euros(e.prix) : '—'}{e.certain ? '' : ' ?'}</div>
@@ -100,6 +109,8 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
   const [lecture, setLecture] = useState(null);
   const [alerte, setAlerte] = useState(null);
   const [resultats, setResultats] = useState([]);
+  // Chantier 269 (lot 1) — « voici ce qui serait enregistré » : null = pas calculé.
+  const [rappro, setRappro] = useState(null);
   const refFichier = useRef(null);
   const refPellicule = useRef(null);
 
@@ -136,7 +147,13 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
       onLu?.(articleVise);
       if (!monte.current) return;
       setResultats(r => [...r, lu]);
-      if (auPremierPlan()) { setLecture(lu); setEtape('resultat'); }
+      if (auPremierPlan()) {
+        setRappro(null); setLecture(lu); setEtape('resultat');
+        // À blanc : lecture seule en base, jamais bloquant, rien n'est écrit.
+        if (deps.rapprocher && lu?.etiquettes?.length) {
+          deps.rapprocher(lu.etiquettes, args.magasinId).then(l => { if (auPremierPlan() && Array.isArray(l)) setRappro(l); }).catch(() => {});
+        }
+      }
       else setLuesEnFond(n => n + 1);
     } catch {
       const garde = await mettreDeCote(args);
@@ -269,10 +286,17 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
                 {lecture.etiquettes_visibles} étiquette{lecture.etiquettes_visibles > 1 ? 's' : ''} vue{lecture.etiquettes_visibles > 1 ? 's' : ''} · lu en {String(Math.round((lecture.duree_ms || 0) / 100) / 10).replace('.', ',')} s
               </div>
             </div>
+            {rappro && (
+              <div style={{ background: T.carte, borderRadius: T.rayon, boxShadow: T.ombre, padding: 14, marginTop: 12 }}>
+                <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 13, color: T.texteDoux, textTransform: 'uppercase', letterSpacing: 0.4 }}>Essai à blanc — rien n'est enregistré</div>
+                <div style={{ fontFamily: T.police, fontWeight: 800, fontSize: 15, color: T.texte, marginTop: 4 }}>{messageRapprochement(bilanRapprochement(rappro))}</div>
+                {!magasin?.magasin_id && <div style={{ fontFamily: T.police, fontSize: 12, color: T.texteDoux, marginTop: 4 }}>Magasin inconnu : démarre tes courses avant la photo pour que l'app reconnaisse ce qu'elle a déjà vu dans l'enseigne.</div>}
+              </div>
+            )}
             <Bouton onClick={prendrePhoto}>📷 Photo suivante</Bouton>
             {lecture.etiquettes?.length > 0 && (
               <div style={{ background: T.carte, borderRadius: T.rayon, boxShadow: T.ombre, padding: '2px 14px', marginTop: 12 }}>
-                {lecture.etiquettes.map((e, i) => <LigneEtiquette key={i} e={e} />)}
+                {lecture.etiquettes.map((e, i) => <LigneEtiquette key={i} e={e} r={rappro?.[i] ?? null} />)}
               </div>
             )}
             <div style={{ fontFamily: T.police, fontSize: 12, color: T.texteDoux, textAlign: 'center', marginTop: 12 }}>

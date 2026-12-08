@@ -100,6 +100,7 @@ import EcranEconomies from "./components/v2/EcranEconomies";
 import ChoixScan from "./components/v2/ChoixScan";
 import EssaiEtiquettesSheet from "./components/EssaiEtiquettesSheet";
 import { creerFileEtiquettes, stockageNavigateur, messageVidage } from "./lib/fileEtiquettes";
+import { rapprocherEtiquettes, chargerIndices as chargerIndicesEtiquettes } from "./lib/rapprochementEtiquettes";
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
 import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAutoTapee";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
@@ -10654,7 +10655,10 @@ export default function App() {
       if (message) toastEtiquettes.current?.(message);
       return bilan;
     };
-    return { lire, file: fileEtiquettes, viderFile };
+    // Chantier 269 (lot 1, à blanc) — lecture seule : ce qui SERAIT enregistré.
+    const rapprocher = async (etiquettes, magasinId) =>
+      rapprocherEtiquettes(etiquettes, await chargerIndicesEtiquettes(supabase, magasinId, etiquettes));
+    return { lire, file: fileEtiquettes, viderFile, rapprocher };
   }, [fileEtiquettes]);
   useEffect(() => {
     if (!estFrancois) return undefined;
