@@ -99,6 +99,7 @@ import { classerMagasinsComparables, ETAT_INSUFFISANT as CLASSEMENT_INSUFFISANT 
 import EcranEconomies from "./components/v2/EcranEconomies";
 import ChoixScan from "./components/v2/ChoixScan";
 import EssaiEtiquettesSheet from "./components/EssaiEtiquettesSheet";
+import { creerFileEtiquettes, stockageNavigateur, messageVidage } from "./lib/fileEtiquettes";
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
 import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAutoTapee";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
@@ -10636,13 +10637,38 @@ export default function App() {
   // null) ; articles déjà photographiés pendant la séance (mémoire de l'écran).
   const [etiquetteArticle, setEtiquetteArticle] = useState(null);
   const [articlesPhotographies, setArticlesPhotographies] = useState(() => new Set());
-  const depsEssaiEtiquettes = useMemo(() => ({
-    lire: async (corps) => {
+  // Chantier 267 — file d'attente locale des photos d'étiquettes : sans réseau,
+  // la photo est gardée sur le téléphone et lue dès qu'il revient (retour du
+  // réseau, retour dans l'app, puis toutes les minutes tant qu'il en reste).
+  const [fileEtiquettes] = useState(() => creerFileEtiquettes(stockageNavigateur()));
+  const toastEtiquettes = useRef(null);
+  const depsEssaiEtiquettes = useMemo(() => {
+    const lire = async (corps) => {
       const { data, error } = await supabase.functions.invoke('lire-etiquettes-rayon', { body: corps });
       if (error) throw error;
       return data;
-    },
-  }), []);
+    };
+    const viderFile = async () => {
+      const bilan = await fileEtiquettes.vider({ lire });
+      const message = messageVidage(bilan);
+      if (message) toastEtiquettes.current?.(message);
+      return bilan;
+    };
+    return { lire, file: fileEtiquettes, viderFile };
+  }, [fileEtiquettes]);
+  useEffect(() => {
+    if (!estFrancois) return undefined;
+    const tenter = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      depsEssaiEtiquettes.viderFile().catch(e => console.error("File des étiquettes :", e));
+    };
+    tenter();
+    window.addEventListener('online', tenter);
+    document.addEventListener('visibilitychange', tenter);
+    const minuterie = setInterval(tenter, 60000);
+    return () => { window.removeEventListener('online', tenter); document.removeEventListener('visibilitychange', tenter); clearInterval(minuterie); };
+  }, [estFrancois, depsEssaiEtiquettes]);
   const [showMultiPhoto, setShowMultiPhoto] = useState(false);
   // Chantier 120 — import d'un ticket depuis un fichier / PDF / captures (François).
   const [showImportFichier, setShowImportFichier] = useState(false);
@@ -10780,6 +10806,7 @@ export default function App() {
     setAppToast({msg,ok,reste,action});
     if (!reste) minuteurAppToast.current = setTimeout(()=>setAppToast(null),3000);
   };
+  useEffect(() => { toastEtiquettes.current = showAppToast; }); // Chantier 267 — message de la file des étiquettes
 
   // Auth — écoute la session Supabase
   useEffect(()=>{

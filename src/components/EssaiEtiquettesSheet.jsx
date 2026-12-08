@@ -7,12 +7,16 @@
 // deps : lire({ images, magasinId, mesures }) -> lecture (fonction en ligne
 //        lire-etiquettes-rayon). preparer(fichier) -> { images, mesures }
 //        (remplaçable sur le banc d'essai).
-import { useRef, useState } from 'react';
+// Chantier 267 — deps.file (file d'attente locale) et deps.viderFile() : sans
+// réseau, la photo est mise de côté et lue plus tard ; on n'attend jamais plus
+// d'une minute, et on peut passer à la photo suivante sans attendre.
+import { useEffect, useRef, useState } from 'react';
 import { T } from './v2/theme';
 import {
   planDecoupage, tailleEnvoi, mesurerGris, rgbaVersGris, problemeLocal,
   titreResultat, conseilResultat, euros, prixUnite, bilanSeance, MESSAGES_VERDICT,
 } from '../lib/etiquettesRayon';
+import { avecDelai } from '../lib/fileEtiquettes';
 
 function chargerImage(fichier) {
   return new Promise((resolve, reject) => {
@@ -83,30 +87,77 @@ function LigneEtiquette({ e }) {
 // Chantier 265 — `article` : photo demandée depuis un article des courses
 // (on sait alors de quel produit il s'agit) ; `onLu(article)` après une lecture.
 export default function EssaiEtiquettesSheet({ magasin = null, article = null, deps, onLu = null, onFermer }) {
-  const [etape, setEtape] = useState('accueil'); // accueil | alerte | lecture | resultat | erreur
+  const [etape, setEtape] = useState('accueil'); // accueil | alerte | lecture | resultat | attente | erreur
+  const [enAttente, setEnAttente] = useState(0);  // photos gardées sur le téléphone, pas encore lues
+  const [luesEnFond, setLuesEnFond] = useState(0); // lues pendant qu'on prenait la suivante
+  const [vidage, setVidage] = useState(false);
+  const jeton = useRef(0);                         // la lecture qu'on est en train de regarder
+  const monte = useRef(true);
+  useEffect(() => { monte.current = true; return () => { monte.current = false; }; }, []);
+  const recompter = async () => { try { const n = await deps.file?.compter(); if (monte.current && n != null) setEnAttente(n); return n ?? 0; } catch { return null; /* compteur seulement */ } };
+  useEffect(() => { recompter(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [prepa, setPrepa] = useState(null);
   const [lecture, setLecture] = useState(null);
   const [alerte, setAlerte] = useState(null);
   const [resultats, setResultats] = useState([]);
   const refFichier = useRef(null);
+  const refPellicule = useRef(null);
 
   const prendrePhoto = () => refFichier.current?.click();
+  // Chantier 267 — une photo déjà prise avec l'appareil du téléphone (quand
+  // l'app était bloquée sans réseau) peut être lue après coup.
+  const choisirPhoto = () => refPellicule.current?.click();
+
+  // Met la photo de côté sur le téléphone ; false si même ça échoue.
+  async function mettreDeCote(args) {
+    if (!deps.file) return false;
+    try { await deps.file.ajouter(args); await recompter(); return true; } catch { return false; }
+  }
 
   async function envoyer(p) {
+    // L'article des courses voyage avec les mesures (rangées telles quelles
+    // dans la table d'essai) : il dira de quel produit est l'étiquette.
+    const contexte = article ? { article: { cle: article.cle ?? null, produit_id: article.produit_id ?? null, variante_produit_id: article.variante_produit_id ?? null, nom: article.nom_affiche ?? null } } : {};
+    const args = { images: p.images, magasinId: magasin?.magasin_id ?? null, mesures: { ...p.mesures, ...contexte } };
+    const articleVise = article;
+
+    // Le téléphone dit lui-même qu'il n'a pas de réseau : inutile d'attendre.
+    if (deps.file && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setEtape((await mettreDeCote(args)) ? 'attente' : 'erreur');
+      return;
+    }
+
+    const moi = ++jeton.current;
+    const auPremierPlan = () => monte.current && jeton.current === moi;
     setEtape('lecture');
     try {
-      // L'article des courses voyage avec les mesures (rangées telles quelles
-      // dans la table d'essai) : il dira de quel produit est l'étiquette.
-      const contexte = article ? { article: { cle: article.cle ?? null, produit_id: article.produit_id ?? null, variante_produit_id: article.variante_produit_id ?? null, nom: article.nom_affiche ?? null } } : {};
-      const lu = await deps.lire({ images: p.images, magasinId: magasin?.magasin_id ?? null, mesures: { ...p.mesures, ...contexte } });
+      const lu = await avecDelai(deps.lire(args));
       if (lu?.error) throw new Error(lu.error);
-      onLu?.(article);
-      setLecture(lu);
+      onLu?.(articleVise);
+      if (!monte.current) return;
       setResultats(r => [...r, lu]);
-      setEtape('resultat');
+      if (auPremierPlan()) { setLecture(lu); setEtape('resultat'); }
+      else setLuesEnFond(n => n + 1);
     } catch {
-      setEtape('erreur');
+      const garde = await mettreDeCote(args);
+      if (auPremierPlan()) setEtape(garde ? 'attente' : 'erreur');
     }
+  }
+
+  // « Ne pas attendre » : la lecture continue toute seule, on passe à la suite.
+  const nePasAttendre = () => { jeton.current += 1; setLecture(null); setEtape('accueil'); };
+
+  async function lireMaintenant() {
+    if (!deps.viderFile || vidage) return;
+    setVidage(true);
+    let bilan = null;
+    try { bilan = await deps.viderFile(); } catch { /* le compteur dira ce qui reste */ }
+    const reste = await recompter();
+    if (!monte.current) return;
+    if (bilan?.lues > 0) setLuesEnFond(n => n + bilan.lues);
+    // Tout est lu : le message « mise de côté » n'a plus lieu d'être.
+    if (reste === 0) setEtape(e => (e === 'attente' ? 'accueil' : e));
+    setVidage(false);
   }
 
   async function photoChoisie(ev) {
@@ -132,6 +183,7 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
         padding: '16px 16px calc(24px + env(safe-area-inset-bottom, 0px))', boxSizing: 'border-box',
       }}>
         <input ref={refFichier} type="file" accept="image/*" capture="environment" onChange={photoChoisie} style={{ display: 'none' }} />
+        <input ref={refPellicule} type="file" accept="image/*" onChange={photoChoisie} style={{ display: 'none' }} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 19, color: T.texte }}>🏷️ Essai étiquettes</div>
           <button onClick={onFermer} aria-label="Fermer" style={{ border: 'none', background: T.trait, color: T.texteDoux, width: 32, height: 32, borderRadius: '50%', cursor: 'pointer', fontSize: 16 }}>✕</button>
@@ -140,6 +192,18 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
           Réservé à toi · rien n'est ajouté aux prix de l'app.{' '}
           {magasin?.nom ? <>Magasin : <b>{magasin.nom}</b>.</> : 'Pas de courses en cours : le magasin ne sera pas noté.'}
         </div>
+
+        {(enAttente > 0 || luesEnFond > 0) && (
+          <div style={{ background: T.jaunePale, borderRadius: T.rayon, padding: '10px 12px', marginBottom: 12, fontFamily: T.police, fontSize: 13, color: T.texte }}>
+            {enAttente > 0 && <div><b>📥 {enAttente} photo{enAttente > 1 ? 's' : ''} en attente de réseau</b> — {enAttente > 1 ? 'elles seront lues' : 'elle sera lue'} toute{enAttente > 1 ? 's' : ''} seule{enAttente > 1 ? 's' : ''} dès qu'il revient.</div>}
+            {luesEnFond > 0 && <div>✓ {luesEnFond} photo{luesEnFond > 1 ? 's' : ''} lue{luesEnFond > 1 ? 's' : ''} pendant que tu continuais.</div>}
+            {enAttente > 0 && deps.viderFile && (
+              <button onClick={lireMaintenant} disabled={vidage} style={{ marginTop: 6, border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontFamily: T.police, fontWeight: 900, fontSize: 13, color: T.rouge, textDecoration: 'underline' }}>
+                {vidage ? 'Lecture en cours…' : '↻ Essayer de les lire maintenant'}
+              </button>
+            )}
+          </div>
+        )}
 
         {etape === 'accueil' && (
           <>
@@ -152,6 +216,7 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
               )}
             </div>
             <Bouton onClick={prendrePhoto}>📷 Prendre une photo</Bouton>
+            <Bouton plein={false} couleur={T.texteDoux} onClick={choisirPhoto}>🖼️ Choisir une photo déjà prise</Bouton>
           </>
         )}
 
@@ -169,14 +234,26 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
           <div style={{ textAlign: 'center', padding: '28px 0' }}>
             <div style={{ fontSize: 34 }}>🔎</div>
             <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 16, color: T.texte, marginTop: 6 }}>Lecture des étiquettes…</div>
-            <div style={{ fontFamily: T.police, fontSize: 12.5, color: T.texteDoux }}>Quelques secondes</div>
+            <div style={{ fontFamily: T.police, fontSize: 12.5, color: T.texteDoux }}>Une vingtaine de secondes</div>
+            <Bouton plein={false} onClick={nePasAttendre}>📷 Ne pas attendre — photo suivante</Bouton>
+            <div style={{ fontFamily: T.police, fontSize: 12, color: T.texteDoux, marginTop: 8 }}>La lecture continue toute seule. Sans réseau, la photo est gardée et lue plus tard.</div>
           </div>
+        )}
+
+        {etape === 'attente' && (
+          <>
+            <div style={{ background: T.jaunePale, borderRadius: T.rayon, padding: 14, fontFamily: T.police, fontSize: 14.5, color: T.texte }}>
+              <b>📥 Photo mise de côté</b><br />Pas de réseau pour l'instant. Elle est gardée sur ton téléphone et sera lue toute seule dès qu'il revient. Tu peux continuer.
+            </div>
+            <Bouton onClick={prendrePhoto}>📷 Photo suivante</Bouton>
+            <Bouton plein={false} couleur={T.texteDoux} onClick={onFermer}>Terminer</Bouton>
+          </>
         )}
 
         {etape === 'erreur' && (
           <>
             <div style={{ background: T.rougePale, borderRadius: T.rayon, padding: 14, fontFamily: T.police, fontSize: 14.5, color: T.texte }}>
-              <b>Lecture impossible</b><br />Le réseau du magasin est peut-être faible. Ta photo est gardée : réessaie dans un instant.
+              <b>Lecture impossible</b><br />Le réseau du magasin est peut-être faible, et la photo n'a pas pu être mise de côté. Réessaie dans un instant.
             </div>
             {prepa && <Bouton onClick={() => envoyer(prepa)}>↻ Réessayer</Bouton>}
             <Bouton plein={false} onClick={prendrePhoto}>📷 Nouvelle photo</Bouton>
