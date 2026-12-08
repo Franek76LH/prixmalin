@@ -13,7 +13,7 @@ import { suivreRecherche, annulerSuiviRecherche } from "./lib/recherchesSansResu
 import { enseigneAnnuaire, lieuDuTicket, chercherDansLaVille, chercherAutour, classerCandidats, libelleAnnuaire, adressePourCreation, positionDuTelephone } from "./lib/annuaireMagasins";
 import { mapperLigneListeCourses, chargerVariantes, getCategoryPresentation, formatFormatStructure, prixEstFiable, MENTION_PRIX_A_VERIFIER } from "./lib/catalogueCore";
 import { calculerPrixReferenceParUnite } from "./lib/unitesCore";
-import { regrouperFiches, classerGroupes, resumerPrixGroupe, decouperEnLots, libellesAffichage } from "./lib/catalogueGroupes";
+import { regrouperFiches, classerGroupes, resumerPrixGroupe, decouperEnLots, libellesAffichage, typesParFicheDeBase } from "./lib/catalogueGroupes";
 import { urlPhotoVariante, offLargeSource, offFullUrl, cloudinaryAgrandi } from "./lib/photosProduits";
 import { nomComposeVariante, formatEtiquetteVariante } from "./lib/nomProduit";
 import { transcrireAudioListe, normaliserNomElement, comptesParNom, fusionnerParNom, demanderRapprochementListe, regrouperPourCaddie } from "./lib/microVocal";
@@ -6580,7 +6580,29 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
         // strictement inchangées pour les articles à format fixé.
         const itemsSansFormat = exclusions.produitIdSansFormat;
         const produitIdsSansFormat = [...new Set(itemsSansFormat.map(item => item.produit_id))];
-        const produitIds = [...new Set([...cibles.map(c => c.produit_id), ...produitIdsSansFormat])];
+        // Chantier 266 — un article « toutes marques, tous formats » compte toutes
+        // les fiches de son TYPE (celles que la vignette du catalogue réunit :
+        // « Viande hachée » = sans précision + 5 % MG + 15 % MG), pas seulement
+        // sa fiche de base. Lecture des rayons concernés pour retrouver les
+        // mêmes types que l'écran. En cas d'échec : comportement d'avant (la
+        // fiche seule), jamais de comparaison bloquée.
+        let typesParBase = new Map();
+        if (produitIdsSansFormat.length > 0) {
+          try {
+            const { data: bases } = await supabase.from('produits').select('id, sous_categorie_id').in('id', produitIdsSansFormat);
+            const rayons = [...new Set((bases || []).map(b => b.sous_categorie_id).filter(Boolean))];
+            if (rayons.length > 0) {
+              const { data: fichesRayons } = await supabase.from('produits')
+                .select('id, nom_reference, sous_categorie_id').in('sous_categorie_id', rayons).eq('actif', true).order('nom_reference');
+              typesParBase = typesParFicheDeBase(fichesRayons || []);
+            }
+          } catch (e) {
+            console.error("Erreur lecture des types de produit :", e);
+          }
+          if (annule) return;
+        }
+        const idsDuType = (produitId) => typesParBase.get(produitId) || [produitId];
+        const produitIds = [...new Set([...cibles.map(c => c.produit_id), ...produitIdsSansFormat.flatMap(idsDuType)])];
         const cutoffISO = new Date(Date.now() - STALE_DAYS * 86400000).toISOString();
         const prixBruts = await chargerPrixComparables(produitIds, {});
         if (annule) return;
@@ -6643,8 +6665,9 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
           ciblesSansFormat.push({ itemId: item.id, produit_id: item.produit_id, item });
 
           const marquePrefItem = marquePrefDe(item); // préférence de CET article
+          const fichesDuType = new Set(idsDuType(item.produit_id)); // Chantier 266
           const candidats = prixBruts.filter(p => {
-            if (p.produit_id !== item.produit_id) return false;
+            if (!fichesDuType.has(p.produit_id)) return false;
             if (p.magasin_id == null) return false;
             // Préférence marque de l'article (même règle que le post-filtre).
             if (!offreAutorisee(p, marquePrefItem)) return false;
@@ -7006,7 +7029,10 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
         : [item.qty > 1 ? `${p.price.toFixed(2)} € l'unité` : null, fmtUnitPrice(p.price, item.format) || null].filter(Boolean).join(' · ');
     // Chantier 198 — prix de plus de 6 mois : on le dit sur la ligne.
     const ancien = mentionPrixAncien(moisSiPrixAncien(p.date));
-    return { id: item.id, nom: nomArticle(item), sousTitre, manquant: false, total: p.price * item.qty, detail, aVerifier, ancien, marqueMagasin: utiliserCore && p?.est_mdd === true };
+    // Chantier 266 — l'offre retenue vient d'une autre fiche du type : on dit
+    // laquelle (« Viande hachée 15 % MG »), pour savoir quoi prendre en rayon.
+    const autreFiche = (p.produit_id && item.produit_id && p.produit_id !== item.produit_id && p.nom_produit) ? p.nom_produit : null;
+    return { id: item.id, nom: nomArticle(item), sousTitre, manquant: false, total: p.price * item.qty, detail: autreFiche ? `${autreFiche} · ${detail}` : detail, aVerifier, ancien, marqueMagasin: utiliserCore && p?.est_mdd === true };
   }) : [];
   const alternativesGagnant = bestAffiche ? analysisAffichee
     .filter(({ byStore }) => !byStore[bestAffiche.id] && Object.keys(byStore).length > 0)

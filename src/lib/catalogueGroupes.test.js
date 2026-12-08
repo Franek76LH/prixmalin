@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   jetonsNom, precisionDe, regrouperFiches, rangRecherche, classerGroupes,
-  resumerPrixGroupe, decouperEnLots, libellesAffichage,
+  resumerPrixGroupe, decouperEnLots, libellesAffichage, typesParFicheDeBase,
 } from './catalogueGroupes';
 
 const BOEUF = 'sc-boeuf';
@@ -245,5 +245,26 @@ describe('haché après le rangement en base du 08/12 (chantier 266)', () => {
     expect([viande.get(5), viande.get(6), viande.get(7)]).toEqual(['Sans précision', '15 % MG', '5 % MG']);
     const steak = libellesAffichage(groupes[1], []);
     expect([steak.get(2), steak.get(3), steak.get(4)]).toEqual(['Sans précision', '15 % MG', '5 % MG']);
+  });
+});
+
+describe('typesParFicheDeBase (comparateur : un type compte toutes ses fiches)', () => {
+  const rayon = [
+    fiche(1, 'Préparation hachée au bœuf'), fiche(2, 'Steak haché'), fiche(3, 'Steak haché 15 % MG'),
+    fiche(5, 'Viande hachée'), fiche(6, 'Viande hachée 15 % MG'), fiche(7, 'Viande hachée 5 % MG'), fiche(8, 'Entrecôte'),
+  ];
+  it('la fiche de base ouvre sur toutes les fiches de son type', () => {
+    const types = typesParFicheDeBase(rayon);
+    expect(types.get(5)).toEqual([5, 6, 7]);
+    expect(types.get(2)).toEqual([2, 3]);
+  });
+  it('une précision choisie telle quelle, ou une fiche seule, ne compte qu\'elle-même', () => {
+    const types = typesParFicheDeBase(rayon);
+    expect(types.has(6)).toBe(false);
+    expect(types.has(8)).toBe(false);
+    expect(types.has(1)).toBe(false);
+  });
+  it('rien à lire : carte vide, jamais de plantage', () => {
+    expect(typesParFicheDeBase(null).size).toBe(0);
   });
 });

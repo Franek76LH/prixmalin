@@ -271,3 +271,19 @@ export function libellesAffichage(groupe, lignes) {
   }
   return sortie;
 }
+
+// Chantier 266 (comparateur) — un article ajouté « toutes marques, tous
+// formats » compte TOUTES les fiches de son type, celles que la vignette du
+// catalogue réunit (« Viande hachée » = sans précision + 5 % MG + 15 % MG).
+// `fichesRayon` : les fiches actives du ou des rayons concernés, triées par nom
+// (le même ordre que l'écran du rayon, pour retrouver les mêmes types).
+// Retour : Map id de la fiche de BASE → ids de toutes les fiches du type.
+// Une fiche qui n'est pas une base (« Viande hachée 15 % MG » ajoutée telle
+// quelle) n'y figure pas : elle ne compte qu'elle-même, la précision est voulue.
+export function typesParFicheDeBase(fichesRayon) {
+  const sortie = new Map();
+  for (const g of regrouperFiches(fichesRayon)) {
+    if (g.membres.length > 1) sortie.set(g.base.id, g.membres.map(m => m.id));
+  }
+  return sortie;
+}
