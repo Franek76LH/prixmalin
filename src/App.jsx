@@ -13,7 +13,7 @@ import { suivreRecherche, annulerSuiviRecherche } from "./lib/recherchesSansResu
 import { enseigneAnnuaire, lieuDuTicket, chercherDansLaVille, chercherAutour, classerCandidats, libelleAnnuaire, adressePourCreation, positionDuTelephone } from "./lib/annuaireMagasins";
 import { mapperLigneListeCourses, chargerVariantes, getCategoryPresentation, formatFormatStructure, prixEstFiable, MENTION_PRIX_A_VERIFIER } from "./lib/catalogueCore";
 import { calculerPrixReferenceParUnite } from "./lib/unitesCore";
-import { regrouperFiches, classerGroupes, resumerPrixGroupe, decouperEnLots } from "./lib/catalogueGroupes";
+import { regrouperFiches, classerGroupes, resumerPrixGroupe, decouperEnLots, libellesAffichage } from "./lib/catalogueGroupes";
 import { urlPhotoVariante, offLargeSource, offFullUrl, cloudinaryAgrandi } from "./lib/photosProduits";
 import { nomComposeVariante, formatEtiquetteVariante } from "./lib/nomProduit";
 import { transcrireAudioListe, normaliserNomElement, comptesParNom, fusionnerParNom, demanderRapprochementListe, regrouperPourCaddie } from "./lib/microVocal";
@@ -4737,8 +4737,12 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
   //  - une seule marque : ses formats sont montrés tout de suite (un toucher de
   //    moins), et la ligne « Marque à compléter » disparaît quand elle est seule ;
   //  - les fiches sans prix comparable sont réunies en bas, repliées.
-  const sortesAvecPrix = arbre.filter(s => s.marques.length > 0);
-  const fichesSansPrix = arbre.flatMap(s => s.sansPrix);
+  //  - carte à plusieurs fiches jumelles (libelles) : chaque précision garde
+  //    sa place, même sans prix (« 15 % MG — pas encore de prix ») : la
+  //    différence entre 5 % et 15 % reste visible (retour de François, 08/12).
+  const precisionsVisibles = !!libelles;
+  const sortesAvecPrix = (precisionsVisibles ? arbre : arbre.filter(s => s.marques.length > 0));
+  const fichesSansPrix = precisionsVisibles ? [] : arbre.flatMap(s => s.sansPrix);
   const unSeulBloc = sortesAvecPrix.length === 1;
   const sansPrixOuvert = voirSansPrix || sortesAvecPrix.length === 0;
   return (
@@ -4756,7 +4760,7 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
         </div>
       )}
 
-      {!loading && !error && sortesAvecPrix.map(({ sorte, marques }) => {
+      {!loading && !error && sortesAvecPrix.map(({ sorte, marques, sansPrix: sansPrixIci }) => {
         const titreInutile = unSeulBloc && (sorte === 'Autres' || membres.length === 1);
         const uneSeuleMarque = marques.length === 1;
         return (
@@ -4784,6 +4788,7 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
                 </div>
               );
             })}
+            {precisionsVisibles && sansPrixIci.map(m => blocLigneSansPrix(m))}
           </div>
         );
       })}
@@ -4812,6 +4817,8 @@ function CarteProduitCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onR
   const F = "'Nunito',sans-serif";
   const ids = useMemo(() => groupe.membres.map(m => m.id), [groupe]);
   const resume = useMemo(() => resumerPrixGroupe(lignesPrix, ids, groupe.base.id), [lignesPrix, ids, groupe]);
+  // Intertitres : la précision seule (« 5 % MG »), sans la marque.
+  const libelles = useMemo(() => libellesAffichage(groupe, lignesPrix), [groupe, lignesPrix]);
   // « Tous formats » de la fiche de base : la ligne de liste sans format précis.
   const item = items.find(i => i.produit_id === groupe.base.id && !i.variante_produit_id);
   const q = item?.qty ?? 0;
@@ -4869,7 +4876,7 @@ function CarteProduitCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onR
         )}
       </div>
       {ouvert && (
-        <FamilleDepliee membres={groupe.membres} libelles={groupe.libelles} intro={false} items={items}
+        <FamilleDepliee membres={groupe.membres} libelles={libelles} intro={false} items={items}
           onAdd={onAdd} onUpdate={onUpdate} onRemove={onRemove} modeRayon onOpenProduct={onOpenProduct} />
       )}
     </div>

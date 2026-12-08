@@ -194,3 +194,54 @@ export function decouperEnLots(ids, taille = 60) {
   for (let i = 0; i < propres.length; i += taille) lots.push(propres.slice(i, i + taille));
   return lots;
 }
+
+// Chantier 266 (retouche du 08/12, retour de François) — intertitres d'une
+// carte à plusieurs fiches : la PRÉCISION seule (« 5 % MG », « 15 % MG »),
+// jamais la marque (« 5% MG Férial » se lisait comme une catégorie : la marque
+// est déjà dite par la ligne de marque en dessous).
+//  - les mots de la marque de la fiche sont retirés de son intertitre ;
+//  - « 15% », « 15% mg », « 15 % MG » s'écrivent pareil, donc deux fiches
+//    jumelles de même précision tombent sous le même intertitre ;
+//  - la fiche de base (aucune précision) s'appelle « Sans précision ».
+// `lignes` : lignes de prix_comparables (pour connaître la marque des fiches).
+export const LIBELLE_SANS_PRECISION = 'Sans précision';
+const MOTIF_MG = /(\d+(?:[.,]\d+)?)\s*%\s*(?:de\s+)?(?:mg\b|m\.g\.?|mat(?:i[eè]res?)?\.?\s*gr(?:asses?)?\.?)/i;
+const MOTIF_POURCENT_SEUL = /^(\d+(?:[.,]\d+)?)\s*%$/;
+
+export function libellesAffichage(groupe, lignes) {
+  const sortie = new Map();
+  if (!groupe) return sortie;
+  if (groupe.membres.length <= 1) return new Map(groupe.libelles);
+
+  const marquesParFiche = new Map();
+  for (const l of lignes || []) {
+    if (!l?.nom_marque) continue;
+    if (!marquesParFiche.has(l.produit_id)) marquesParFiche.set(l.produit_id, new Set());
+    for (const mot of motsDe(l.nom_marque)) marquesParFiche.get(l.produit_id).add(mot);
+  }
+
+  const bruts = new Map();
+  for (const m of groupe.membres) {
+    if (m.id === groupe.base.id) { bruts.set(m.id, ''); continue; }
+    const motsMarque = marquesParFiche.get(m.id) || new Set();
+    const gardes = String(groupe.libelles.get(m.id) || '').split(/\s+/).filter(mot => {
+      const cles = motsDe(mot);
+      return !(cles.length > 0 && cles.every(c => motsMarque.has(c)));
+    });
+    let texte = gardes.join(' ').trim();
+    const mg = texte.match(MOTIF_MG);
+    if (mg) texte = texte.replace(MOTIF_MG, `${mg[1]} % MG`);
+    bruts.set(m.id, texte.replace(/\s+/g, ' ').trim());
+  }
+  // « 15% » tout seul dans une carte où d'autres fiches disent « N % MG » :
+  // c'est la même précision, écrite plus court.
+  const parleDeMg = [...bruts.values()].some(t => /\d\s% MG/.test(t));
+  for (const m of groupe.membres) {
+    let texte = bruts.get(m.id);
+    const seul = texte.match(MOTIF_POURCENT_SEUL);
+    if (seul) texte = parleDeMg ? `${seul[1]} % MG` : `${seul[1]} %`;
+    if (!texte) texte = LIBELLE_SANS_PRECISION;
+    sortie.set(m.id, texte.charAt(0).toUpperCase() + texte.slice(1));
+  }
+  return sortie;
+}

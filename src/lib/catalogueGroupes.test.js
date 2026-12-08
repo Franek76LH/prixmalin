@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   jetonsNom, precisionDe, regrouperFiches, rangRecherche, classerGroupes,
-  resumerPrixGroupe, decouperEnLots,
+  resumerPrixGroupe, decouperEnLots, libellesAffichage,
 } from './catalogueGroupes';
 
 const BOEUF = 'sc-boeuf';
@@ -151,5 +151,39 @@ describe('decouperEnLots', () => {
   it('découpe sans doublon ni vide', () => {
     expect(decouperEnLots([1, 2, 2, null, 3], 2)).toEqual([[1, 2], [3]]);
     expect(decouperEnLots([], 2)).toEqual([]);
+  });
+});
+
+describe('libellesAffichage', () => {
+  const groupe = () => regrouperFiches([
+    fiche(1, 'Viande hachée'), fiche(2, 'Viande hachée 5% MG Férial'),
+    fiche(3, 'Viande hachée 15%'), fiche(4, 'Haché viande 15% mg'),
+  ])[0];
+
+  it('la précision seule, jamais la marque ; même précision = même intertitre', () => {
+    const lib = libellesAffichage(groupe(), [{ produit_id: 2, nom_marque: 'Férial' }]);
+    expect(lib.get(1)).toBe('Sans précision');
+    expect(lib.get(2)).toBe('5 % MG');
+    expect(lib.get(3)).toBe('15 % MG');
+    expect(lib.get(4)).toBe('15 % MG');
+  });
+
+  it('sans les prix (marque inconnue), le nom reste entier mais le taux est écrit pareil', () => {
+    expect(libellesAffichage(groupe(), []).get(2)).toBe('5 % MG Férial');
+  });
+
+  it('une fiche qui ne diffère que par sa marque rejoint « Sans précision »', () => {
+    const g = regrouperFiches([fiche(1, 'Chipolata', CHARCUT), fiche(2, 'Chipolata Bigard', CHARCUT)])[0];
+    expect(libellesAffichage(g, [{ produit_id: 2, nom_marque: 'Bigard' }]).get(2)).toBe('Sans précision');
+  });
+
+  it('un pourcentage qui n\'est pas de la matière grasse n\'est pas rebaptisé', () => {
+    const g = regrouperFiches([fiche(1, 'Jambon', CHARCUT), fiche(2, 'Jambon -25% de sel', CHARCUT)])[0];
+    expect(libellesAffichage(g, []).get(2)).toBe('-25% de sel');
+  });
+
+  it('une fiche seule garde son nom', () => {
+    const g = regrouperFiches([fiche(1, 'Entrecôte')])[0];
+    expect(libellesAffichage(g, []).get(1)).toBe('Entrecôte');
   });
 });
