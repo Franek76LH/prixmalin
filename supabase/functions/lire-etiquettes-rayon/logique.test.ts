@@ -90,3 +90,33 @@ describe('chantier 261 — lecture des étiquettes de rayon (essai)', () => {
     await expect(lireRayon({ images: ['a'], apiKey: undefined, fetchFn: ok, journal })).rejects.toThrow('OPENROUTER');
   });
 });
+
+// Chantier 269 — contenance collée à la fin du nom.
+import { formatDepuisLibelle, CONSIGNE_RAYON as CONSIGNE_269 } from "./logique.ts";
+describe("formatDepuisLibelle (269)", () => {
+  it("lit la contenance en fin de nom", () => {
+    expect(formatDepuisLibelle("PAVE FARINE COMPLETE 350G")).toBe("350G");
+    expect(formatDepuisLibelle("LFD BRIOCH BURG NAT.X4 250G")).toBe("X4 250G");
+    expect(formatDepuisLibelle("BIERE BLONDE 6X33CL")).toBe("6X33CL");
+    expect(formatDepuisLibelle("EAU 1,5L")).toBe("1,5L");
+  });
+  it("ne devine jamais sans unité", () => {
+    expect(formatDepuisLibelle("PAVE FARINE COMPLETE 3500")).toBeNull();
+    expect(formatDepuisLibelle("CN CAPS ALU 30CL X30")).toBeNull();
+    expect(formatDepuisLibelle("BON AP SEIGLE 500G JACQUET")).toBeNull();
+    expect(formatDepuisLibelle(null)).toBeNull();
+  });
+  it("complète le format quand le modèle l'a laissé vide, sans écraser le sien", () => {
+    const r = analyserReponse(JSON.stringify({ verdict: "ok", etiquettes_visibles: 2, etiquettes: [
+      { libelle: "PAVE FARINE COMPLETE 350G", prix: 3.3, prix_unite: 9.43, unite: "kg", format: null, certain: true },
+      { libelle: "NUTELLA GO T2 104G", prix: 4.5, format: "104 g", certain: true },
+    ] }));
+    expect(r.etiquettes[0].format).toBe("350G");
+    expect(r.etiquettes[0].controle).toBe("ok");
+    expect(r.etiquettes[1].format).toBe("104 g");
+  });
+  it("la consigne interdit la marque déduite du magasin", () => {
+    expect(CONSIGNE_269).toContain("MAGASIN");
+    expect(CONSIGNE_269).toContain("350G");
+  });
+});

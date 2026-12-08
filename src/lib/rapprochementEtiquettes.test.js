@@ -17,6 +17,13 @@ describe('formats', () => {
     expect(lireFormat('6x33cl')).toEqual({ total: 1980, unite: 'ml', nombre: 6 });
     expect(lireFormat('2 X 125 G')).toEqual({ total: 250, unite: 'g', nombre: 2 });
   });
+  it('« x4 250g » : les deux lectures sont gardées', () => {
+    const f = lireFormat('X4 250G');
+    expect(f).toEqual({ total: 250, autreTotal: 1000, unite: 'g', nombre: 4 });
+    expect(memeFormat(f, { quantite_nette: 250, unite_quantite: 'g' })).toBe(true);
+    expect(memeFormat(f, { quantite_nette: 1, unite_quantite: 'kg' })).toBe(true);
+    expect(memeFormat(f, { quantite_nette: 500, unite_quantite: 'g' })).toBe(false);
+  });
   it('un nombre sans poids n\'est pas un format pesable', () => {
     expect(lireFormat('x30')).toBeNull();
     expect(lireFormat(null)).toBeNull();

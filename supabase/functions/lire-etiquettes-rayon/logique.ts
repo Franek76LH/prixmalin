@@ -25,7 +25,9 @@ Lis les ÉTIQUETTES DE PRIX fixées au bord des étagères (papier ou électroni
  "etiquettes": [{"libelle": texte|null, "marque": texte|null, "format": texte|null, "prix": nombre|null, "prix_unite": nombre|null, "unite": "kg"|"L"|"piece"|null, "code_barres": texte|null, "promo": texte|null, "certain": true|false}]}
 Règles :
 - Ne liste une étiquette que si son PRIX et le NOM du produit IMPRIMÉ SUR L'ÉTIQUETTE sont lisibles. N'identifie JAMAIS un produit d'après son emballage ou sa position dans le rayon : seulement d'après le texte de l'étiquette.
-- "libelle" : le nom imprimé sur l'étiquette, tel quel. "marque" : si l'étiquette l'imprime. "format" : la contenance imprimée ("100 g", "1,5 L", "6 x 33 cl", "x3 100 g").
+- "libelle" : le nom imprimé sur l'étiquette, tel quel.
+- "marque" : UNIQUEMENT si le nom de la marque du produit est écrit dans le texte de l'étiquette (souvent dans le nom : "… JACQUET", "KINDER …"). Ne la déduis JAMAIS de l'emballage posé au-dessus, ni du nom ou du logo du MAGASIN imprimé sur l'étiquette (Casino, Vival, Carrefour, Leclerc… ne sont pas la marque d'un produit d'une autre marque). Au moindre doute : null.
+- "format" : la contenance imprimée ("100 g", "1,5 L", "6 x 33 cl", "x3 100 g"). Elle est très souvent COLLÉE À LA FIN DU NOM ("PAVE FARINE COMPLETE 350G", "BRIOCH BURG NAT.X4 250G") : recopie-la aussi dans "format" ("350G", "x4 250G"). Une contenance se termine par une unité (G, KG, ML, CL, L) : en petits caractères, la lettre G finale ressemble à un 0 ("350G" et non "3500") — regarde de près. Si l'unité n'est vraiment pas lisible : "format" à null, n'invente pas.
 - "prix" : le prix de vente NORMAL en euros (le gros prix). Une remise ou une offre (carte, 2+1, -30 %, 2e à -50 %, lot) va dans "promo" en texte, jamais dans "prix". Si l'étiquette n'affiche qu'un prix promotionnel, mets-le dans "promo" et "prix" à null.
 - "prix_unite" : le prix au kilo, au litre ou à la pièce IMPRIMÉ sur l'étiquette, avec "unite". Ne le calcule jamais.
 - "code_barres" : seulement les chiffres réellement lisibles en entier (8 ou 13 chiffres), sinon null.
@@ -93,6 +95,18 @@ export function quantiteDepuisFormat(format: string | null): { quantite: number;
   return { quantite: q, unite };
 }
 
+// Chantier 269 — filet de sécurité : la contenance collée à la fin du nom
+// (« PAVE FARINE COMPLETE 350G », « BRIOCH BURG NAT.X4 250G », « 6X33CL »)
+// quand le modèle ne l'a pas recopiée dans « format ». Il faut une UNITÉ
+// lisible : « 3500 » tout seul ne donne rien (jamais deviné).
+export function formatDepuisLibelle(libelle: string | null): string | null {
+  if (!libelle) return null;
+  const m = libelle.trim().match(/(?:^|[\s.])((?:x\s?\d{1,2}\s|\d{1,2}\s?x\s?)?\d{1,4}(?:[.,]\d{1,2})?\s?(?:kg|g|ml|cl|l))$/i);
+  if (!m) return null;
+  const f = m[1].trim();
+  return quantiteDepuisFormat(f) ? f : null;
+}
+
 // Contrôle gratuit : prix ÷ quantité ≈ prix au kilo/litre imprimé (3 %).
 export function controleArithmetique(e: { prix: number | null; prix_unite: number | null; unite: string | null; format: string | null }): "ok" | "ecart" | "impossible" {
   if (e.prix == null || e.prix_unite == null) return "impossible";
@@ -135,7 +149,7 @@ export function analyserReponse(brut: string) {
     const unite = uniteBrute === "kg" ? "kg" : uniteBrute === "l" ? "L" : uniteBrute.startsWith("pi") ? "piece" : null;
     const cb = typeof x?.code_barres === "string" ? x.code_barres.replace(/\D/g, "") : typeof x?.code_barres === "number" ? String(x.code_barres) : "";
     const e: Etiquette = {
-      libelle, marque: texte(x?.marque), format: texte(x?.format, 40),
+      libelle, marque: texte(x?.marque), format: texte(x?.format, 40) ?? formatDepuisLibelle(libelle),
       prix, prix_unite: nombre(x?.prix_unite, 0.01, 2000), unite,
       code_barres: cb && eanValide(cb) ? cb : null,
       promo, certain: x?.certain === true,

@@ -35,11 +35,21 @@ export function lireFormat(texte) {
   if (!texte) return null;
   const t = String(texte).toLowerCase().replace(/\s+/g, '');
   const m = t.match(/^(?:(\d+)[x×*])?(\d+(?:[.,]\d+)?)(kg|g|ml|cl|l)$/);
-  if (!m) return null;
-  const nombre = m[1] ? parseInt(m[1], 10) : 1;
-  const base = enBase(m[2], m[3]);
+  if (m) {
+    const nombre = m[1] ? parseInt(m[1], 10) : 1;
+    const base = enBase(m[2], m[3]);
+    if (!base || !(nombre > 0)) return null;
+    return { total: Math.round(base.total * nombre * 100) / 100, unite: base.unite, nombre };
+  }
+  // « x4 250g » : 4 pièces. Selon les enseignes, 250 g est le poids du paquet
+  // entier ou d'une pièce : on garde les deux lectures (`autreTotal`), le
+  // rattachement ne se fait de toute façon que sur un produit déjà reconnu.
+  const m2 = String(texte).toLowerCase().trim().match(/^x\s?(\d{1,2})\s+(\d+(?:[.,]\d+)?)\s?(kg|g|ml|cl|l)$/);
+  if (!m2) return null;
+  const nombre = parseInt(m2[1], 10);
+  const base = enBase(m2[2], m2[3]);
   if (!base || !(nombre > 0)) return null;
-  return { total: Math.round(base.total * nombre * 100) / 100, unite: base.unite, nombre };
+  return { total: base.total, autreTotal: Math.round(base.total * nombre * 100) / 100, unite: base.unite, nombre };
 }
 
 const proche = (a, b) => Math.abs(a - b) <= Math.max(a, b) * TOLERANCE_FORMAT;
@@ -53,7 +63,8 @@ export function memeFormat(format, variante) {
   if (!base) return null;
   if (base.unite !== format.unite) return false;
   const n = Number(variante.nombre_unites) > 1 ? Number(variante.nombre_unites) : 1;
-  return proche(base.total, format.total) || proche(base.total * n, format.total);
+  const lus = [format.total, format.autreTotal].filter(x => x > 0);
+  return lus.some(t => proche(base.total, t) || proche(base.total * n, t));
 }
 
 // Classe UNE étiquette lue.
