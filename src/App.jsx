@@ -4359,7 +4359,7 @@ const libelleMarque = (cle) => (cle === CLE_MARQUE_ABSENTE ? LIBELLE_MARQUE_ABSE
 // Chantier 266 — `libelles` (Map id de fiche → intertitre) : fiches jumelles
 // réunies dans une même carte ; `intro` : la phrase d'explication n'est plus
 // répétée sous chaque carte (elle est dite une fois en haut de la liste).
-function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon = false, onOpenProduct, libelles = null, intro = true, vignettes = false }) {
+function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon = false, onOpenProduct, libelles = null, intro = true, vignettes = false, emoji = null }) {
   const [prix,       setPrix]       = useState([]);
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState(null);
@@ -4790,7 +4790,7 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
                   <div style={{ height:92 }}>
                     <PhotoProduit varianteId={mdd ? null : f.varianteId} taille="vignette" radius={9}
                       onAgrandir={mdd ? null : (off)=>setLightbox(off)}
-                      fallback={<div style={{ width:"100%", height:"100%", borderRadius:9, background:M.thumb }} />} />
+                      fallback={<div aria-hidden="true" style={{ width:"100%", height:"100%", borderRadius:9, background:M.thumb, display:"grid", placeItems:"center", fontSize:34 }}>{emoji}</div>} />
                   </div>
                   <div style={{ fontFamily:F, fontSize:11.5, fontWeight:800, color:M.ink3, marginTop:8, minHeight:15, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{marque || ''}</div>
                   <div style={{ fontFamily:F, fontSize:13.5, fontWeight:800, color:M.ink, lineHeight:1.25 }}>{f.nomProduit}</div>
@@ -4958,7 +4958,7 @@ function VignetteTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onR
 
 // Chantier 266 — les produits d'un type (« Spaghetti » → ses marques et ses
 // formats), en vignettes. Le « ← » ramène à la liste d'où l'on vient.
-function DetailTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRemove, onRetour, onOpenProduct }) {
+function DetailTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRemove, onRetour, onOpenProduct, emoji = null }) {
   const F = "'Nunito',sans-serif";
   useFermerParRetour(onRetour); // le retour du téléphone ramène à la liste
   // Pastilles : la précision seule (« 5 % MG »), sans la marque.
@@ -4968,7 +4968,7 @@ function DetailTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRem
       <button onClick={onRetour} style={{ alignSelf:"flex-start", display:"flex", alignItems:"center", gap:6, background:"none", border:"none", cursor:"pointer", fontFamily:F, fontWeight:700, fontSize:14, color:C.gray, padding:0 }}>← Retour</button>
       <div style={{ fontFamily:F, fontWeight:900, fontSize:18, color:C.text }}>{groupe.base.nom_reference}</div>
       <div style={{ fontFamily:F, fontSize:12, color:C.gray, fontStyle:"italic", lineHeight:1.4 }}>Prix relevés en magasin par la communauté, du moins cher au plus cher au kilo — vérifie en rayon.</div>
-      <FamilleDepliee membres={groupe.membres} libelles={libelles} intro={false} vignettes items={items}
+      <FamilleDepliee membres={groupe.membres} libelles={libelles} intro={false} vignettes emoji={emoji} items={items}
         onAdd={onAdd} onUpdate={onUpdate} onRemove={onRemove} modeRayon onOpenProduct={onOpenProduct} />
     </div>
   );
@@ -5228,7 +5228,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       {typeOuvert && (
         <DetailTypeCatalogue groupe={typeOuvert.groupe} lignesPrix={typeOuvert.lignes === 'rayon' ? prixRayon : prixRecherche}
           items={items} onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
-          onRetour={()=>setTypeOuvert(null)} onOpenProduct={setOpenProduct} />
+          onRetour={()=>setTypeOuvert(null)} onOpenProduct={setOpenProduct} emoji={typeOuvert.emoji} />
       )}
       {!typeOuvert && !searching && !searchError && searchResults.length > 0 && (
         <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:20 }}>
@@ -5248,7 +5248,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
                   )}
                   <VignetteTypeCatalogue groupe={g} lignesPrix={prixRecherche} items={items}
                     onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
-                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'recherche' })} emoji={pres.emoji} rayon={rayon} />
+                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'recherche', emoji: pres.emoji })} emoji={pres.emoji} rayon={rayon} />
                 </Fragment>
               );
             })}
@@ -5380,7 +5380,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
                 {groupesRayon.map(g => (
                   <VignetteTypeCatalogue key={g.cle} groupe={g} lignesPrix={prixRayon} items={items}
                     onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
-                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'rayon' })}
+                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'rayon', emoji: getCategoryPresentation(selectedCat || {}).emoji })}
                     emoji={getCategoryPresentation(selectedCat || {}).emoji} rayon={null} />
                 ))}
               </div>
