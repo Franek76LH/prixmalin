@@ -233,3 +233,17 @@ describe('resumerPrixGroupe — moyenne, marques, photo (vignettes du 08/12)', (
     expect(r.varianteVitrine).toBeNull();
   });
 });
+
+describe('haché après le rangement en base du 08/12 (chantier 266)', () => {
+  it('deux types, « Viande hachée » et « Steak haché », chacun avec ses précisions', () => {
+    const groupes = regrouperFiches([
+      fiche(1, 'Préparation hachée au bœuf'), fiche(2, 'Steak haché'), fiche(3, 'Steak haché 15 % MG'), fiche(4, 'Steak haché 5 % MG'),
+      fiche(5, 'Viande hachée'), fiche(6, 'Viande hachée 15 % MG'), fiche(7, 'Viande hachée 5 % MG'),
+    ]);
+    expect(groupes.map(g => g.base.nom_reference)).toEqual(['Préparation hachée au bœuf', 'Steak haché', 'Viande hachée']);
+    const viande = libellesAffichage(groupes[2], [{ produit_id: 7, nom_marque: 'Férial' }]);
+    expect([viande.get(5), viande.get(6), viande.get(7)]).toEqual(['Sans précision', '15 % MG', '5 % MG']);
+    const steak = libellesAffichage(groupes[1], []);
+    expect([steak.get(2), steak.get(3), steak.get(4)]).toEqual(['Sans précision', '15 % MG', '5 % MG']);
+  });
+});
