@@ -21,12 +21,18 @@ const cacheOff = new Map(); // ean -> { small: url|null, large: url|null }
 const cacheEan = new Map(); // varianteId -> ean|null
 
 // Construit l'URL Cloudinary fetch (optimise une image distante OFF).
-// taille : 'thumb' (vignette 160x160 pad) ou 'large' (fiche 600 large pad).
+// taille : 'thumb' (vignette 160x160 pad), 'large' (fiche 600 large pad) ou
+// 'vignette' (cadre LARGE des vignettes du catalogue : proportions gardées,
+// aucune marge blanche ajoutée — un paquet de spaghetti photographié couché,
+// 200 x 55, devenait un trait dans un carré blanc ; constat du 08/12).
+export const TRANSFOS_CLOUDINARY = {
+  thumb: 'f_auto,q_auto,w_160,h_160,c_pad,b_white',
+  large: 'f_auto,q_auto,w_600,c_pad,b_white',
+  vignette: 'f_auto,q_auto,w_400,h_200,c_limit',
+};
 export function cloudinaryFetch(urlOff, taille) {
   if (!urlOff) return null;
-  const transfo = taille === 'large'
-    ? 'f_auto,q_auto,w_600,c_pad,b_white'
-    : 'f_auto,q_auto,w_160,h_160,c_pad,b_white';
+  const transfo = TRANSFOS_CLOUDINARY[taille] || TRANSFOS_CLOUDINARY.thumb;
   return `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/fetch/${transfo}/${encodeURIComponent(urlOff)}`;
 }
 
@@ -83,7 +89,9 @@ export async function urlPhotoVariante(varianteId, taille) {
   if (!ean) return null;
   const off = await photosOFF(ean);
   // Vignette depuis small, fiche depuis large ; repli sur l'autre si absent.
-  const source = taille === 'large' ? (off.large || off.small) : (off.small || off.large);
+  // (la vignette du catalogue s'affiche plus large que 200 px sur un écran
+  // dense : elle part aussi de la grande photo.)
+  const source = taille === 'thumb' ? (off.small || off.large) : (off.large || off.small);
   return cloudinaryFetch(source, taille);
 }
 

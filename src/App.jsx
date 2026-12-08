@@ -4788,7 +4788,7 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
               return (
                 <div key={`${mq.nom}|${mdd ? f.sig : f.varianteId}`} style={{ display:"flex", flexDirection:"column", background: q>0 ? M.greenSoft : M.card, border:`${q>0?'1.5px':'1px'} solid ${q>0?M.green:M.line}`, borderRadius:14, padding:10, minWidth:0 }}>
                   <div style={{ height:92 }}>
-                    <PhotoProduit varianteId={mdd ? null : f.varianteId} taille="thumb" radius={9}
+                    <PhotoProduit varianteId={mdd ? null : f.varianteId} taille="vignette" radius={9}
                       onAgrandir={mdd ? null : (off)=>setLightbox(off)}
                       fallback={<div style={{ width:"100%", height:"100%", borderRadius:9, background:M.thumb }} />} />
                   </div>
@@ -4920,7 +4920,7 @@ function VignetteTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onR
       <button onClick={onOuvrir} aria-label={`Voir ${groupe.base.nom_reference}`}
         style={{ display:"flex", flexDirection:"column", alignItems:"stretch", background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left", minWidth:0 }}>
         <div style={{ height:84 }}>
-          <PhotoProduit varianteId={resume.varianteVitrine} taille="thumb" radius={9}
+          <PhotoProduit varianteId={resume.varianteVitrine} taille="vignette" radius={9}
             fallback={<div style={{ width:"100%", height:"100%", borderRadius:9, background:"#F6F2E9", display:"grid", placeItems:"center", fontSize:34 }}>{emoji}</div>} />
         </div>
         <span style={{ fontFamily:F, fontWeight:800, fontSize:14.5, color:C.text, lineHeight:1.2, marginTop:8 }}>{groupe.base.nom_reference}</span>

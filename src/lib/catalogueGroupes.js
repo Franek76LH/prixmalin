@@ -157,8 +157,20 @@ export function rangFiche(fiche, requete) {
   const parNom = rangRecherche(fiche?.nom_reference, requete);
   if (parNom < 2) return parNom;
   const rayon = fiche?.sous_categories?.nom;
-  const lieux = [rayon, fiche?.famille, fiche?.sous_famille].filter(Boolean);
+  const lieux = [rayon, fiche?.famille, fiche?.sous_famille].filter(Boolean).map(contenuDuLieu);
   return lieux.some(l => tousLesMotsCommencent(l, requete)) ? 1.5 : 2;
+}
+
+// Ce qu'un rayon ou une famille CONTIENT, sans ce à quoi il SERT : dans
+// « Sauces tomate & pour pâtes », « pâtes » dit l'usage des sauces, pas leur
+// nature. Sans cela, « pâtes » rangeait « Sauce » et « Pulpe de tomates » parmi
+// les résultats directs (constat du 08/12). Les mots qui suivent « pour » sont
+// retirés, jusqu'à la virgule ou au « & » suivant ; les sauces restent
+// trouvées, sous « Résultats proches ».
+export function contenuDuLieu(nomLieu) {
+  return String(nomLieu ?? '').split(/[,&/]|\s+et\s+/i)
+    .map(morceau => morceau.replace(/(^|\s)pour\s.*$/i, ' '))
+    .join(' , ');
 }
 
 // Sépare les groupes en « directs » (le nom d'abord, puis le rayon ou la

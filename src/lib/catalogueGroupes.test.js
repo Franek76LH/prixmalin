@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   jetonsNom, precisionDe, regrouperFiches, rangRecherche, classerGroupes,
-  resumerPrixGroupe, decouperEnLots, libellesAffichage, typesParFicheDeBase, rangFiche,
+  resumerPrixGroupe, decouperEnLots, libellesAffichage, typesParFicheDeBase, rangFiche, contenuDuLieu,
 } from './catalogueGroupes';
 
 const BOEUF = 'sc-boeuf';
@@ -299,5 +299,29 @@ describe('recherche « pâtes » : les pâtes avant les pâtés (retour de Fran�
     expect(rangFiche(pates(5, 'Coquillettes'), 'pâtes')).toBe(1.5);
     expect(rangFiche(pates(1, "Pâtes à l'avoine"), 'pâtes')).toBe(0);
     expect(rangFiche(autre(7, 'Mozzarella', 'Fromages'), 'pâtes')).toBe(2);
+  });
+
+  // Constat du 08/12 : « Sauce » et « Pulpe de tomates » parmi les résultats
+  // directs de « pâtes », à cause de leur famille « Sauces tomate & pour pâtes ».
+  it('une famille « … pour pâtes » ne fait pas de ses sauces des pâtes', () => {
+    const sauce = (id, nom) => ({ id, nom_reference: nom, sous_categorie_id: 'sc-sauces',
+      famille: 'Sauces tomate & pour pâtes', sous_famille: 'Tomate & basilic', sous_categories: { nom: 'Sauces & condiments' } });
+    expect(rangFiche(sauce(20, 'Sauce'), 'pâtes')).toBe(2);
+    expect(rangFiche(sauce(21, 'Pulpe de tomates'), 'pâtes')).toBe(2);
+    // … mais on les trouve toujours par ce qu'elles SONT.
+    expect(rangFiche(sauce(21, 'Pulpe de tomates'), 'sauces')).toBe(1.5);
+    expect(rangFiche(sauce(21, 'Pulpe de tomates'), 'tomate')).toBe(1);
+    expect(rangFiche(sauce(21, 'Pulpe de tomates'), 'condiments')).toBe(1.5);
+    const { directs, proches } = classerGroupes(regrouperFiches([pates(5, 'Coquillettes'), sauce(20, 'Sauce'), sauce(21, 'Pulpe de tomates')]), 'pâtes');
+    expect(directs.map(g => g.base.id)).toEqual([5]);
+    expect(proches.map(g => g.base.id)).toEqual([20, 21]);
+  });
+
+  it('contenuDuLieu : retire ce qui suit « pour », morceau par morceau', () => {
+    expect(contenuDuLieu('Sauces tomate & pour pâtes')).not.toMatch(/pâtes/);
+    expect(contenuDuLieu('Sauces tomate & pour pâtes')).toMatch(/Sauces tomate/);
+    expect(contenuDuLieu('Sauces pour pâtes, pesto & pâtes fraîches')).toMatch(/pesto .* pâtes fraîches/);
+    expect(contenuDuLieu('Pâtés, terrines & rillettes')).toMatch(/terrines/);
+    expect(contenuDuLieu(null)).toBe('');
   });
 });
