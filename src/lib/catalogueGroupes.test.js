@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   jetonsNom, precisionDe, regrouperFiches, rangRecherche, classerGroupes,
-  resumerPrixGroupe, decouperEnLots, libellesAffichage, typesParFicheDeBase,
+  resumerPrixGroupe, decouperEnLots, libellesAffichage, typesParFicheDeBase, rangFiche,
 } from './catalogueGroupes';
 
 const BOEUF = 'sc-boeuf';
@@ -266,5 +266,38 @@ describe('typesParFicheDeBase (comparateur : un type compte toutes ses fiches)',
   });
   it('rien à lire : carte vide, jamais de plantage', () => {
     expect(typesParFicheDeBase(null).size).toBe(0);
+  });
+});
+
+describe('recherche « pâtes » : les pâtes avant les pâtés (retour de François, 08/12)', () => {
+  const pates = (id, nom) => ({ id, nom_reference: nom, sous_categorie_id: 'sc-pates', famille: 'Pâtes', sous_famille: 'Pâtes courtes', sous_categories: { nom: 'Pâtes' } });
+  const autre = (id, nom, rayon, famille = null) => ({ id, nom_reference: nom, sous_categorie_id: 'sc-' + rayon, famille, sous_categories: { nom: rayon } });
+  // L'ordre reçu de la recherche le 08/12 : les pâtés d'abord.
+  const recu = [
+    pates(1, "Pâtes à l'avoine"), autre(2, 'Pâte à tartiner chocolat noisette', 'Chocolat & confiserie'),
+    autre(3, 'Pâté de campagne', 'Charcuterie'), autre(4, 'Pâté Hénaff', 'Conserves', 'Pâtés, terrines & rillettes'),
+    pates(5, 'Coquillettes'), pates(6, 'Penne rigate'), autre(7, 'Mozzarella', 'Fromages'),
+  ];
+
+  it('avec l\'accent tapé : pâtes d\'abord (nom puis rayon), pâtés et pâte à tartiner ensuite', () => {
+    const { directs, proches } = classerGroupes(regrouperFiches(recu), 'pâtes');
+    expect(directs.map(g => g.base.id)).toEqual([1, 5, 6]);
+    expect(proches.map(g => g.base.id)).toEqual([2, 3, 4, 7]);
+  });
+
+  it('« pâté » ne remonte pas les pâtes', () => {
+    const { directs } = classerGroupes(regrouperFiches(recu), 'pâté');
+    expect(directs.map(g => g.base.id)).toEqual([3, 4]);
+  });
+
+  it('sans accent tapé (« pates »), on ne tranche pas entre le rayon Pâtes et la famille Pâtés', () => {
+    const { directs } = classerGroupes(regrouperFiches(recu), 'pates');
+    expect(directs.map(g => g.base.id).sort()).toEqual([1, 4, 5, 6]);
+  });
+
+  it('rangFiche : nom, puis rayon ou famille, sinon voisin', () => {
+    expect(rangFiche(pates(5, 'Coquillettes'), 'pâtes')).toBe(1.5);
+    expect(rangFiche(pates(1, "Pâtes à l'avoine"), 'pâtes')).toBe(0);
+    expect(rangFiche(autre(7, 'Mozzarella', 'Fromages'), 'pâtes')).toBe(2);
   });
 });

@@ -118,32 +118,61 @@ export function regrouperFiches(fiches) {
   });
 }
 
-// Rang d'un groupe pour ce qui a été tapé :
-//   0 = le nom commence par la recherche (« viande h » → « Viande hachée ») ;
-//   1 = chaque mot tapé commence un mot du nom (« jambon » → « Dés de jambon ») ;
-//   2 = trouvé par autre chose que le nom (marque, famille, voisin lointain).
-export function rangRecherche(nom, requete) {
-  const n = normaliserTexte(nom).trim();
-  const q = normaliserTexte(requete).trim();
-  if (!q) return 1;
-  if (n.startsWith(q)) return 0;
-  const motsNom = motsDe(nom);
-  const motsRequete = motsDe(requete);
-  if (motsRequete.length > 0 && motsRequete.every(mq => motsNom.some(mn => mn.startsWith(mq)))) return 1;
-  return 2;
+// Mots d'un texte en minuscules, ACCENTS GARDÉS (« pâtes » ≠ « pâtés »).
+function motsAccentues(texte) {
+  return String(texte ?? '').toLowerCase().replace(/œ/g, 'oe').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+const sansAccent = (mot) => mot.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Un mot tapé commence-t-il un mot du texte ? Si la personne a tapé un accent,
+// on le respecte (« pâtes » ne trouve pas « pâté ») ; sans accent tapé
+// (« pates »), on ne peut pas savoir : les deux conviennent.
+function motCommence(motTape, motsTexte) {
+  const accentTape = sansAccent(motTape) !== motTape;
+  return motsTexte.some(mt => (accentTape ? mt : sansAccent(mt)).startsWith(motTape));
+}
+function tousLesMotsCommencent(texte, requete) {
+  const motsTexte = motsAccentues(texte);
+  const motsRequete = motsAccentues(requete);
+  return motsRequete.length > 0 && motsTexte.length > 0 && motsRequete.every(mq => motCommence(mq, motsTexte));
 }
 
-// Sépare les groupes en « directs » (rang 0 puis 1, ordre d'entrée conservé à
-// rang égal) et « proches » (rang 2). Si RIEN n'est direct (recherche par
-// marque : « Herta », « Coca »), tout est direct : on ne relègue personne.
+// Rang d'un NOM pour ce qui a été tapé :
+//   0 = le nom commence par la recherche (« viande h » → « Viande hachée ») ;
+//   1 = chaque mot tapé commence un mot du nom (« jambon » → « Dés de jambon ») ;
+//   2 = trouvé par autre chose que le nom (marque, voisin lointain).
+export function rangRecherche(nom, requete) {
+  const motsRequete = motsAccentues(requete);
+  if (motsRequete.length === 0) return 1;
+  const motsNom = motsAccentues(nom);
+  const debut = motsRequete.every((mq, i) => motsNom[i] != null && motCommence(mq, [motsNom[i]])
+    && (i === motsRequete.length - 1 || (sansAccent(mq) !== mq ? motsNom[i] : sansAccent(motsNom[i])) === mq));
+  if (debut) return 0;
+  return tousLesMotsCommencent(nom, requete) ? 1 : 2;
+}
+
+// Rang d'une FICHE : son nom, ou à défaut son rayon / sa famille. « pâtes » doit
+// trouver les coquillettes et les penne (rayon « Pâtes ») AVANT les pâtés et la
+// pâte à tartiner (retour de François du 08/12 : les pâtés passaient devant).
+export function rangFiche(fiche, requete) {
+  const parNom = rangRecherche(fiche?.nom_reference, requete);
+  if (parNom < 2) return parNom;
+  const rayon = fiche?.sous_categories?.nom;
+  const lieux = [rayon, fiche?.famille, fiche?.sous_famille].filter(Boolean);
+  return lieux.some(l => tousLesMotsCommencent(l, requete)) ? 1.5 : 2;
+}
+
+// Sépare les groupes en « directs » (le nom d'abord, puis le rayon ou la
+// famille ; ordre d'entrée conservé à rang égal) et « proches » (rang 2). Si
+// RIEN n'est direct (recherche par marque : « Herta », « Coca »), tout est
+// direct : on ne relègue personne.
 export function classerGroupes(groupes, requete) {
   const avecRang = (groupes || []).map((g, index) => ({
     g, index,
-    rang: Math.min(...g.membres.map(m => rangRecherche(m.nom_reference, requete))),
-    rangBase: rangRecherche(g.base.nom_reference, requete),
+    rang: Math.min(...g.membres.map(m => rangFiche(m, requete))),
+    rangBase: rangFiche(g.base, requete),
   }));
   const directs = avecRang.filter(x => x.rang < 2)
-    .sort((a, b) => a.rangBase - b.rangBase || a.index - b.index).map(x => x.g);
+    .sort((a, b) => Math.min(a.rangBase, a.rang + 0.25) - Math.min(b.rangBase, b.rang + 0.25) || a.index - b.index).map(x => x.g);
   const proches = avecRang.filter(x => x.rang >= 2).map(x => x.g);
   if (directs.length === 0) return { directs: proches, proches: [] };
   return { directs, proches };
