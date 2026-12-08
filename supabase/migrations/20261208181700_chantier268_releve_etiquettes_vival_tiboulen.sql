@@ -1,0 +1,17 @@
+-- Chantier 268 — 08/12/2026, 18h17. Feu vert écrit de François à 18h16 (magasin confirmé à 18h15).
+-- DÉJÀ APPLIQUÉ en base (connecteur Supabase) : ce fichier est la trace.
+-- 26 prix lus par Claude sur 3 photos de rayon de François (Vival, 76 traverse Tiboulen, 13008),
+-- relevés le 08/12/2026 vers 17h55. Détail et liste : docs du projet
+--   claude/releve-etiquettes-casino-08-12-lecture-des-3-photos.md
+--   claude/chantier-268-releve-vival-tiboulen-26-prix-08-12.md
+-- Ajouts seulement (rien d'existant n'est modifié) : 6 fiches, 2 marques (La Boulangère ;
+-- Casino = marque distributeur rattachée à l'enseigne Vival), 23 formats, 26 prix
+-- (source 'manuel', statut 'valide', sans utilisateur : aucun point distribué).
+-- Journal de chaque ligne ajoutée : public._sauv_releve_vival_268 (type, id, detail), verrouillé.
+--
+-- Retour arrière (dans cet ordre) :
+--   delete from public.prix              where id in (select id from public._sauv_releve_vival_268 where type = 'prix');
+--   delete from public.variantes_produit where id in (select id from public._sauv_releve_vival_268 where type = 'variante');
+--   delete from public.produits          where id in (select id from public._sauv_releve_vival_268 where type = 'produit');
+--   delete from public.marques           where id in (select id from public._sauv_releve_vival_268 where type = 'marque');
+select 1;
