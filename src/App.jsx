@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback, Component } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, Component, Fragment } from "react";
 import { imageFileToJpegBase64, scanMultipleTicketsWithClaude, filtrerProduitsExploitables, scanTicketRobuste, MESSAGES_SCAN, badgeProduit, redresserPhoto } from "./scanTicket";
 import { motifsDoute } from "./lib/lectureDouteuse";
 import { nettoyerAdresseMagasin } from "./lib/adresseMagasin";
@@ -13,6 +13,7 @@ import { suivreRecherche, annulerSuiviRecherche } from "./lib/recherchesSansResu
 import { enseigneAnnuaire, lieuDuTicket, chercherDansLaVille, chercherAutour, classerCandidats, libelleAnnuaire, adressePourCreation, positionDuTelephone } from "./lib/annuaireMagasins";
 import { mapperLigneListeCourses, chargerVariantes, getCategoryPresentation, formatFormatStructure, prixEstFiable, MENTION_PRIX_A_VERIFIER } from "./lib/catalogueCore";
 import { calculerPrixReferenceParUnite } from "./lib/unitesCore";
+import { regrouperFiches, classerGroupes, resumerPrixGroupe, decouperEnLots } from "./lib/catalogueGroupes";
 import { urlPhotoVariante, offLargeSource, offFullUrl, cloudinaryAgrandi } from "./lib/photosProduits";
 import { nomComposeVariante, formatEtiquetteVariante } from "./lib/nomProduit";
 import { transcrireAudioListe, normaliserNomElement, comptesParNom, fusionnerParNom, demanderRapprochementListe, regrouperPourCaddie } from "./lib/microVocal";
@@ -4353,13 +4354,17 @@ const CLE_MARQUE_ABSENTE = 'Sans marque';
 const LIBELLE_MARQUE_ABSENTE = 'Marque à compléter';
 const libelleMarque = (cle) => (cle === CLE_MARQUE_ABSENTE ? LIBELLE_MARQUE_ABSENTE : cle);
 
-function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon = false, onOpenProduct }) {
+// Chantier 266 — `libelles` (Map id de fiche → intertitre) : fiches jumelles
+// réunies dans une même carte ; `intro` : la phrase d'explication n'est plus
+// répétée sous chaque carte (elle est dite une fois en haut de la liste).
+function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon = false, onOpenProduct, libelles = null, intro = true }) {
   const [prix,       setPrix]       = useState([]);
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState(null);
   const [openMarque, setOpenMarque] = useState(null);   // clé "sorte||marque" (une seule ouverte)
   const [maintenant] = useState(() => Date.now());       // instant figé au montage (fraîcheur, pur au rendu)
   const [lightbox,   setLightbox]   = useState(null);    // Chantier 85 — URL OFF de l'agrandi, ou null
+  const [voirSansPrix, setVoirSansPrix] = useState(false); // Chantier 266 — fiches sans prix repliées en bas
 
   const produitIds = useMemo(() => membres.map(m => m.id), [membres]);
   const sousFamilleParProduit = useMemo(() => {
@@ -4377,8 +4382,18 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
   const sorteDe = useCallback((produitId) => {
     const sf = sousFamilleParProduit.get(produitId);
     if (sf) return sf;
+    const lib = libelles?.get(produitId);   // Chantier 266 — précision de la fiche jumelle
+    if (lib) return lib;
     return modeRayon ? (nomRefParProduit.get(produitId) || 'Autres') : 'Autres';
-  }, [sousFamilleParProduit, nomRefParProduit, modeRayon]);
+  }, [sousFamilleParProduit, nomRefParProduit, modeRayon, libelles]);
+  // Chantier 266 — relevés par fiche, y compris ceux qui ne donnent pas de prix
+  // au kilo (vendus « à la pièce », poids inconnu) : on ne dit plus « pas de
+  // prix » d'une fiche qui en a.
+  const nbRelevesParProduit = useMemo(() => {
+    const m = new Map();
+    for (const row of prix) m.set(row.produit_id, (m.get(row.produit_id) || 0) + 1);
+    return m;
+  }, [prix]);
 
   // Monté à neuf à chaque ouverture de famille (état initial loading=true) : pas
   // de setState synchrone ici, uniquement le chargement asynchrone.
@@ -4528,12 +4543,20 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
       // se range naturellement en fin de liste, sans cas particulier.
     }).sort((a, b) => a.best - b.best);
     const toutesSortes = new Set([...sortesMarques.keys(), ...sansPrixParSorte.keys()]);
-    return [...toutesSortes].sort(ordreCle).map(sorte => ({
+    // Chantier 266 — fiches jumelles : la fiche de base d'abord, puis ses
+    // précisions dans l'ordre reçu (plus d'ordre alphabétique).
+    let ordre = ordreCle;
+    if (libelles) {
+      const rang = new Map();
+      membres.forEach((m, i) => { const s = sorteDe(m.id); if (!rang.has(s)) rang.set(s, i); });
+      ordre = (a, b) => (rang.get(a) ?? 9999) - (rang.get(b) ?? 9999);
+    }
+    return [...toutesSortes].sort(ordre).map(sorte => ({
       sorte,
       marques: buildMarques(sortesMarques.get(sorte) || new Map()),
       sansPrix: sansPrixParSorte.get(sorte) || [],
     }));
-  }, [prix, sorteDe, membres, modeRayon]);
+  }, [prix, sorteDe, membres, modeRayon, libelles]);
 
   const fmtEur = (n) => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // Fourchette : une seule valeur si min == max (au centime), sinon "lo – hi".
@@ -4698,7 +4721,10 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
         <div style={{ width:42, height:42, flex:"0 0 auto", borderRadius:9, background:M.thumb }} />
         <div style={{ flex:1, minWidth:0 }}>
           <div style={{ fontFamily:F, fontWeight:800, fontSize:15, color:M.ink }}>{m.nom_reference}</div>
-          <div style={{ fontFamily:F, fontSize:12.5, color:M.ink3, marginTop:2 }}>{inList ? "✓ dans ta liste · " : ""}Pas encore de prix</div>
+          <div style={{ fontFamily:F, fontSize:12.5, color:M.ink3, marginTop:2 }}>{inList ? "✓ dans ta liste · " : ""}{(() => {
+            const n = nbRelevesParProduit.get(m.id) || 0;
+            return n > 0 ? `${n} prix relevé${n>1?'s':''} · poids à compléter` : "Pas encore de prix";
+          })()}</div>
         </div>
         <span style={{ fontFamily:F, fontSize:20, color:M.ink3, flex:"0 0 auto" }}>›</span>
       </button>
@@ -4706,41 +4732,146 @@ function FamilleDepliee({ membres, items, onAdd, onUpdate, onRemove, modeRayon =
   };
 
   // ── Assemblage : intertitre de SORTE → lignes de marque → lignes de format ──
+  // Chantier 266 — ce qui n'apporte rien n'est plus affiché :
+  //  - un seul bloc (« Autres », ou une fiche seule) : pas d'intertitre ;
+  //  - une seule marque : ses formats sont montrés tout de suite (un toucher de
+  //    moins), et la ligne « Marque à compléter » disparaît quand elle est seule ;
+  //  - les fiches sans prix comparable sont réunies en bas, repliées.
+  const sortesAvecPrix = arbre.filter(s => s.marques.length > 0);
+  const fichesSansPrix = arbre.flatMap(s => s.sansPrix);
+  const unSeulBloc = sortesAvecPrix.length === 1;
+  const sansPrixOuvert = voirSansPrix || sortesAvecPrix.length === 0;
   return (
     <div style={{ paddingLeft:14, borderLeft:`2px solid ${M.line}`, marginLeft:6, display:"flex", flexDirection:"column", gap:14 }}>
       {lightbox && <LightboxPhoto offLarge={lightbox} onClose={()=>setLightbox(null)} />}
-      <div style={{ fontFamily:F, fontSize:12.5, color:M.ink2, fontStyle:"italic", lineHeight:1.45 }}>Prix au kilo relevés en magasin par la communauté. Ils varient d'une enseigne à l'autre — vérifie en rayon.</div>
+      {intro && <div style={{ fontFamily:F, fontSize:12.5, color:M.ink2, fontStyle:"italic", lineHeight:1.45 }}>Prix au kilo relevés en magasin par la communauté. Ils varient d'une enseigne à l'autre — vérifie en rayon.</div>}
 
       {loading && <div style={{ fontFamily:F, fontSize:13, color:M.ink3 }}>Chargement des prix…</div>}
       {error && !loading && <div style={{ fontFamily:F, fontSize:13, color:M.brand, fontWeight:700 }}>⚠️ {error}</div>}
-      {!loading && !error && arbre.length === 0 && (
-        <div style={{ fontFamily:F, fontSize:13, color:M.ink3 }}>Pas encore de relevé de prix pour cette famille.</div>
+      {!loading && !error && sortesAvecPrix.length === 0 && fichesSansPrix.length === 0 && (
+        <div style={{ fontFamily:F, fontSize:13, color:M.ink3 }}>
+          {prix.length > 0
+            ? `${prix.length} prix relevé${prix.length>1?'s':''}, mais sans poids connu : pas encore de prix au kilo.`
+            : "Pas encore de relevé de prix pour ce produit."}
+        </div>
       )}
 
-      {!loading && !error && arbre.map(({ sorte, marques, sansPrix }) => (
-        <div key={sorte} style={{ display:"flex", flexDirection:"column", gap:8 }}>
-          <div style={{ fontFamily:F, fontWeight:800, fontSize:17, color:M.ink }}>
-            {sorte}{marques.length > 0 && <span style={{ fontSize:13, fontWeight:600, color:M.ink3 }}> · {marques.length} marque{marques.length>1?'s':''}</span>}
-          </div>
-
-          {marques.map(mq => {
-            const cle = `${sorte}||${mq.nom}`;
-            const ouvert = openMarque === cle;
-            return (
-              <div key={cle} style={{ display:"flex", flexDirection:"column", gap:7 }}>
-                {blocLigneMarque(mq, cle, ouvert)}
-                {ouvert && (
-                  <div style={{ display:"flex", flexDirection:"column", gap:7, paddingLeft:12 }}>
-                    {mq.formats.map((f, idx) => blocLigneFormat(f, idx, mq))}
-                  </div>
-                )}
+      {!loading && !error && sortesAvecPrix.map(({ sorte, marques }) => {
+        const titreInutile = unSeulBloc && (sorte === 'Autres' || membres.length === 1);
+        const uneSeuleMarque = marques.length === 1;
+        return (
+          <div key={sorte} style={{ display:"flex", flexDirection:"column", gap:8 }}>
+            {!titreInutile && (
+              <div style={{ fontFamily:F, fontWeight:800, fontSize:17, color:M.ink }}>
+                {sorte}{marques.length > 1 && <span style={{ fontSize:13, fontWeight:600, color:M.ink3 }}> · {marques.length} marques</span>}
               </div>
-            );
-          })}
+            )}
 
-          {sansPrix.map(m => blocLigneSansPrix(m))}
+            {marques.map(mq => {
+              const cle = `${sorte}||${mq.nom}`;
+              const ouvert = uneSeuleMarque || openMarque === cle;
+              const ligneInutile = uneSeuleMarque && mq.nom === CLE_MARQUE_ABSENTE;
+              return (
+                <div key={cle} style={{ display:"flex", flexDirection:"column", gap:7 }}>
+                  {!ligneInutile && (uneSeuleMarque
+                    ? <div style={{ fontFamily:F, fontWeight:800, fontSize:14, color:M.ink2 }}>{libelleMarque(mq.nom)}</div>
+                    : blocLigneMarque(mq, cle, ouvert))}
+                  {ouvert && (
+                    <div style={{ display:"flex", flexDirection:"column", gap:7, paddingLeft: uneSeuleMarque ? 0 : 12 }}>
+                      {mq.formats.map((f, idx) => blocLigneFormat(f, idx, mq))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+
+      {!loading && !error && fichesSansPrix.length > 0 && (
+        <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+          {sortesAvecPrix.length > 0 && (
+            <button onClick={()=>setVoirSansPrix(v => !v)}
+              style={{ display:"flex", alignItems:"center", justifyContent:"space-between", width:"100%", background:"none", border:"none", padding:"4px 0", cursor:"pointer", textAlign:"left" }}>
+              <span style={{ fontFamily:F, fontWeight:700, fontSize:13.5, color:M.ink2 }}>Pas encore de prix comparable ({fichesSansPrix.length})</span>
+              <span style={{ color:M.ink3, fontSize:12, transform: sansPrixOuvert?"rotate(90deg)":"none", transition:"transform .15s" }}>›</span>
+            </button>
+          )}
+          {sansPrixOuvert && fichesSansPrix.map(m => blocLigneSansPrix(m))}
         </div>
-      ))}
+      )}
+    </div>
+  );
+}
+
+// Chantier 266 — carte d'un produit du catalogue (recherche ET rayons) : le
+// nom, le meilleur prix au kilo relevé, le nombre d'enseignes, et un « + » qui
+// ajoute le produit « tous formats » en un toucher. Toucher le nom déplie le
+// détail (FamilleDepliee) : précisions, marques, formats.
+function CarteProduitCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRemove, ouvert, onToggle, onOpenProduct, emoji, couleur, rayon }) {
+  const F = "'Nunito',sans-serif";
+  const ids = useMemo(() => groupe.membres.map(m => m.id), [groupe]);
+  const resume = useMemo(() => resumerPrixGroupe(lignesPrix, ids, groupe.base.id), [lignesPrix, ids, groupe]);
+  // « Tous formats » de la fiche de base : la ligne de liste sans format précis.
+  const item = items.find(i => i.produit_id === groupe.base.id && !i.variante_produit_id);
+  const q = item?.qty ?? 0;
+  const [occupe, setOccupe] = useState(false);
+  const changer = async (delta) => {
+    if (occupe) return;
+    setOccupe(true);
+    try {
+      const suivant = q + delta;
+      if (suivant <= 0) { if (item) await onRemove(item.id); }
+      else if (!item) {
+        await onAdd({ product: groupe.base.nom_reference, format: '', brand: '', qty: 1, checked: false,
+          produit_id: groupe.base.id, variante_produit_id: null, marque_pref: resume.mddSeulement ? 'mdd' : 'nationale' });
+      } else await onUpdate({ ...item, qty: suivant });
+    } finally { setOccupe(false); }
+  };
+  const fmt = (n) => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sousLigne = [
+    rayon,
+    resume.nbEnseignes > 0 ? `${resume.nbEnseignes} enseigne${resume.nbEnseignes>1?'s':''}` : null,
+  ].filter(Boolean).join(' · ');
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:8, background:C.white, border:`1px solid ${ouvert?C.blue:C.grayLight}`, borderRadius:12, padding:"8px 10px 8px 14px", boxShadow:"0 1px 4px rgba(0,0,0,0.06)" }}>
+        <button onClick={onToggle} aria-expanded={ouvert}
+          style={{ flex:1, minWidth:0, display:"flex", alignItems:"center", gap:12, background:"none", border:"none", padding:"4px 0", cursor:"pointer", textAlign:"left" }}>
+          <span style={{ fontSize:22 }}>{emoji}</span>
+          <span style={{ flex:1, minWidth:0 }}>
+            <span style={{ display:"block", fontFamily:F, fontWeight:800, fontSize:14, color:C.text }}>{groupe.base.nom_reference}</span>
+            {sousLigne && <span style={{ display:"block", fontFamily:F, fontSize:11, color:couleur, fontWeight:700, marginTop:2 }}>{sousLigne}</span>}
+          </span>
+          <span style={{ flex:"0 0 auto", textAlign:"right" }}>
+            {resume.meilleur != null ? (
+              <>
+                <span style={{ display:"block", fontFamily:F, fontSize:10.5, color:C.gray, fontWeight:700, lineHeight:1 }}>dès</span>
+                <span style={{ display:"block", fontFamily:F, fontWeight:800, fontSize:14, color:"#12854B", whiteSpace:"nowrap" }}>{fmt(resume.meilleur)} {resume.unite === 'L' ? '€/L' : '€/kg'}</span>
+              </>
+            ) : (
+              <span style={{ fontFamily:F, fontSize:11.5, color:C.gray, fontWeight:700, whiteSpace:"nowrap" }}>
+                {resume.nbPrix > 0 ? `${resume.nbPrix} prix relevé${resume.nbPrix>1?'s':''}` : ''}
+              </span>
+            )}
+          </span>
+          <span style={{ fontFamily:F, fontSize:16, color:C.gray, transform: ouvert?"rotate(90deg)":"none", transition:"transform 0.15s" }}>›</span>
+        </button>
+        {q === 0 ? (
+          <button onClick={()=>changer(+1)} disabled={occupe} aria-label={`Ajouter ${groupe.base.nom_reference} à ma liste`}
+            style={{ flex:"0 0 auto", width:40, height:40, borderRadius:"50%", border:"none", background:"#F5C13B", color:"#4A3800", fontSize:21, fontWeight:700, cursor:"pointer", display:"grid", placeItems:"center", fontFamily:F }}>＋</button>
+        ) : (
+          <div style={{ flex:"0 0 auto", display:"flex", alignItems:"center", background:"#12854B", borderRadius:99, padding:2 }}>
+            <button onClick={()=>changer(-1)} disabled={occupe} aria-label="Retirer un" style={{ width:32, height:36, border:"none", background:"transparent", color:"#fff", fontSize:20, fontWeight:800, cursor:"pointer", fontFamily:F, lineHeight:1 }}>−</button>
+            <span style={{ minWidth:20, textAlign:"center", color:"#fff", fontWeight:800, fontSize:15, fontFamily:F }}>{q}</span>
+            <button onClick={()=>changer(+1)} disabled={occupe} aria-label="Ajouter un" style={{ width:32, height:36, border:"none", background:"transparent", color:"#fff", fontSize:20, fontWeight:800, cursor:"pointer", fontFamily:F, lineHeight:1 }}>＋</button>
+          </div>
+        )}
+      </div>
+      {ouvert && (
+        <FamilleDepliee membres={groupe.membres} libelles={groupe.libelles} intro={false} items={items}
+          onAdd={onAdd} onUpdate={onUpdate} onRemove={onRemove} modeRayon onOpenProduct={onOpenProduct} />
+      )}
     </div>
   );
 }
@@ -4772,6 +4903,18 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
   const [openFiches,      setOpenFiches]      = useState(new Set());
   const searchSeq = useRef(0);
   const champRechercheRef = useRef(null); // Chantier 104c — refocus après effacement
+  // Chantier 266 — prix des fiches affichées (une lecture groupée), pour dire
+  // « dès X €/kg » sur chaque carte sans l'ouvrir. Jamais bloquant : sans ces
+  // lignes, les cartes s'affichent simplement sans prix.
+  const [prixRecherche,     setPrixRecherche]     = useState([]);
+  const [requeteResultats,  setRequeteResultats]  = useState("");
+  const [prixRayon,         setPrixRayon]         = useState([]);
+  const rayonSeq = useRef(0);
+  const chargerPrixDesFiches = useCallback(async (ids) => {
+    const lots = decouperEnLots(ids);
+    const reponses = await Promise.all(lots.map(lot => chargerPrixComparables(lot, {})));
+    return reponses.flat();
+  }, []);
 
   const toggleFamille = (fam) => setOpenFamilles(prev => {
     const next = new Set(prev);
@@ -4784,19 +4927,16 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
     return next;
   });
 
-  // Chantier 88 (suite) — Recherche À PLAT (façon drive) : plus AUCUN regroupement
-  // par famille en recherche. Chaque fiche renvoyée est une carte individuelle,
-  // dépliable sur son propre comparateur (marques/formats/prix). Le regroupement
-  // famille → sous-famille (FamilleDepliee sur plusieurs membres) reste réservé à
-  // la navigation par RAYONS (entreesRayon / modeRayon, chantier 86, inchangé).
-  // On mémoïse un tableau [fiche] STABLE par id : FamilleDepliee dérive ses
-  // produitIds de `membres`, donc un nouveau tableau à chaque rendu relancerait le
-  // chargement des prix en boucle.
-  const membresParFiche = useMemo(() => {
-    const m = new Map();
-    for (const r of searchResults) m.set(r.id, [r]);
-    return m;
-  }, [searchResults]);
+  // Chantier 266 — Recherche : UNE carte par produit de base. Les fiches
+  // jumelles (même rayon, même nom de base) sont réunies dans la carte, les
+  // résultats trouvés par autre chose que leur nom passent après (« Résultats
+  // proches »), sans être cachés. Remplace la liste à plat du chantier 88.
+  // Mémoïsé : FamilleDepliee dérive ses produitIds de `membres`, un nouveau
+  // tableau à chaque rendu relancerait le chargement des prix en boucle.
+  const groupesRecherche = useMemo(
+    () => classerGroupes(regrouperFiches(searchResults), requeteResultats),
+    [searchResults, requeteResultats]
+  );
 
   // Chantier 86 — RAYON (niveau 3) : parent « famille » comme la recherche.
   // Entrées ORDONNÉES (tri nom_reference conservé) : un bloc « famille » prend la
@@ -4819,6 +4959,8 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
         flatRun.membres.push(p);
       }
     }
+    // Chantier 266 — fiches sans famille : une carte par produit de base.
+    for (const e of entrees) if (e.type === 'flat') e.groupes = regrouperFiches(e.membres);
     return entrees;
   }, [produits]);
 
@@ -4882,6 +5024,9 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
     setSelectedSousCat(sc);
     setProduits([]); setOpenProduct(null);
     setProdLoading(true); setProdError(null);
+    setPrixRayon([]);
+    setOpenFiches(new Set()); // une carte dépliée en recherche ne reste pas ouverte dans le rayon
+    const maSeq = ++rayonSeq.current;
     supabase.from('produits')
       .select('id, sous_categorie_id, nom_reference, slug, type_unite, unite_base, famille, sous_famille')
       .eq('sous_categorie_id', sc.id)
@@ -4891,6 +5036,9 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
         if (error) { setProdError("Impossible de charger les produits."); setProdLoading(false); return; }
         setProduits(data || []);
         setProdLoading(false);
+        chargerPrixDesFiches((data || []).map(p => p.id))
+          .then(lignes => { if (maSeq === rayonSeq.current) setPrixRayon(lignes); })
+          .catch(e => console.error("Erreur chargement prix du rayon :", e));
       });
   };
 
@@ -4921,7 +5069,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       const ids = (matches || []).map(m => m.produit_id);
       // Chantier 175 — recherche vide : notée (anonyme) si elle le reste 2 s.
       suivreRecherche(q, ids.length === 0);
-      if (ids.length === 0) { setSearchResults([]); setSearching(false); return; }
+      if (ids.length === 0) { setSearchResults([]); setPrixRecherche([]); setSearching(false); return; }
       const { data, error } = await supabase.from('produits').select(COLS).in('id', ids);
       if (mySeq !== searchSeq.current) return;
       if (error) { setSearchError("Recherche impossible."); setSearching(false); return; }
@@ -4935,15 +5083,20 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       // Ex. « penne » ne remonte que les penne ; « pâtes » (nom de famille) remonte
       // toutes les fiches de famille « Pâtes » car elles matchent le terme.
       const parId = new Map((data || []).map(p => [p.id, p]));
+      setPrixRecherche([]);
+      setRequeteResultats(q);
       setSearchResults(ids.map(id => parId.get(id)).filter(Boolean)); // ordre de pertinence du RPC
       setSearching(false);
+      chargerPrixDesFiches(ids)
+        .then(lignes => { if (mySeq === searchSeq.current) setPrixRecherche(lignes); })
+        .catch(e => console.error("Erreur chargement prix des résultats :", e));
     } catch (e) {
       if (mySeq !== searchSeq.current) return;
       console.error("Erreur recherche produits :", e);
       setSearchError("Recherche impossible.");
       setSearching(false);
     }
-  }, []);
+  }, [chargerPrixDesFiches]);
 
   // Aucun setState synchrone dans le corps de l'effet : uniquement l'armement du timer.
   useEffect(() => {
@@ -5007,30 +5160,26 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       )}
       {!searching && !searchError && searchResults.length > 0 && (
         <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:20 }}>
-          {/* Chantier 88 (suite) — Recherche À PLAT : une carte par fiche renvoyée
-              (aucun accordéon de famille). La carte se déplie sur son PROPRE
-              comparateur (FamilleDepliee sur cette seule fiche) : marques
-              regroupées (MDD fusionnées) et formats du moins cher au plus cher. */}
-          {searchResults.map((r) => {
+          {/* Chantier 266 — une carte par produit de base : prix « dès », nombre
+              d'enseignes, « + » direct ; le détail se déplie sous la carte. */}
+          <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.gray, fontStyle:"italic", lineHeight:1.4 }}>Prix au kilo relevés en magasin par la communauté — vérifie en rayon.</div>
+          {[...groupesRecherche.directs, ...groupesRecherche.proches].map((g, idx) => {
+            const r = g.base;
             const pres = getCategoryPresentation(r.sous_categories?.categories || {});
-            const ouvert = openFiches.has(r.id);
             // Chantier 88 (suite 2) — libellé = RAYON (sous-catégorie), plus proche
-            // d'un drive que la grande catégorie. Repli sur la catégorie de niveau 1
-            // si la sous-catégorie manque, sinon rien (jamais de plantage).
+            // d'un drive que la grande catégorie.
             const rayon = r.sous_categories?.nom || r.sous_categories?.categories?.nom || null;
+            const premierProche = groupesRecherche.proches.length > 0 && idx === groupesRecherche.directs.length;
             return (
-              <div key={r.id} style={{ display:"flex", flexDirection:"column", gap:6 }}>
-                <button onClick={()=>toggleFiche(r.id)}
-                  style={{ display:"flex", alignItems:"center", gap:12, background:C.white, border:`1px solid ${ouvert?C.blue:C.grayLight}`, borderRadius:12, padding:"12px 14px", cursor:"pointer", textAlign:"left", boxShadow:"0 1px 4px rgba(0,0,0,0.06)" }}>
-                  <span style={{ fontSize:22 }}>{pres.emoji}</span>
-                  <div style={{ flex:1 }}>
-                    <div style={{ fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:14, color:C.text }}>{r.nom_reference}</div>
-                    {rayon && <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:11, color:pres.color, fontWeight:700, marginTop:2 }}>{rayon}</div>}
-                  </div>
-                  <span style={{ fontFamily:"'Nunito',sans-serif", fontSize:16, color:C.gray, transform: ouvert?"rotate(90deg)":"none", transition:"transform 0.15s" }}>›</span>
-                </button>
-                {ouvert && <FamilleDepliee membres={membresParFiche.get(r.id) || [r]} items={items} onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove} />}
-              </div>
+              <Fragment key={g.cle}>
+                {premierProche && (
+                  <div style={{ fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:12.5, color:C.gray, marginTop:8 }}>Résultats proches</div>
+                )}
+                <CarteProduitCatalogue groupe={g} lignesPrix={prixRecherche} items={items}
+                  onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
+                  ouvert={openFiches.has(g.cle)} onToggle={()=>toggleFiche(g.cle)} onOpenProduct={setOpenProduct}
+                  emoji={pres.emoji} couleur={pres.color} rayon={rayon} />
+              </Fragment>
             );
           })}
         </div>
@@ -5159,17 +5308,27 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
               sans famille restent à plat. Si aucune famille -> un seul FamilleDepliee. */}
           {!prodLoading && !prodError && produits.length > 0 && (
             <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+              <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.gray, fontStyle:"italic", lineHeight:1.4 }}>Prix au kilo relevés en magasin par la communauté — vérifie en rayon.</div>
               {entreesRayon.map((e, i) => {
                 if (e.type === 'flat') {
+                  // Chantier 266 — même carte qu'en recherche (prix, « + », détail déplié).
+                  const presRayon = getCategoryPresentation(selectedCat || {});
                   return (
-                    <FamilleDepliee key={`flat-${i}`} membres={e.membres} items={items} onAdd={addItem}
-                      onUpdate={onUpdate} onRemove={onRemove} modeRayon onOpenProduct={setOpenProduct} />
+                    <Fragment key={`flat-${i}`}>
+                      {(e.groupes || []).map(g => (
+                        <CarteProduitCatalogue key={g.cle} groupe={g} lignesPrix={prixRayon} items={items}
+                          onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
+                          ouvert={openFiches.has(g.cle)} onToggle={()=>toggleFiche(g.cle)} onOpenProduct={setOpenProduct}
+                          emoji={presRayon.emoji} couleur={presRayon.color} rayon={null} />
+                      ))}
+                    </Fragment>
                   );
                 }
                 // Bloc parent « famille » — même rendu/interaction que l'accordéon
                 // de la recherche (openFamilles/toggleFamille réutilisés).
                 const ouvert = openFamilles.has(e.famille);
                 const presFam = getCategoryPresentation(selectedCat || {});
+                const resumeFam = resumerPrixGroupe(prixRayon, e.membres.map(m => m.id));
                 return (
                   <div key={`fam-${e.famille}`} style={{ display:"flex", flexDirection:"column", gap:6 }}>
                     <button onClick={()=>toggleFamille(e.famille)}
@@ -5179,10 +5338,16 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
                         <div style={{ fontFamily:"'Nunito',sans-serif", fontWeight:900, fontSize:14, color:C.text }}>{e.famille}</div>
                         <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:11, color:presFam.color, fontWeight:700, marginTop:2 }}>{ouvert ? "Masquer les variétés" : "Voir les variétés"}</div>
                       </div>
+                      {resumeFam.meilleur != null && (
+                        <span style={{ textAlign:"right" }}>
+                          <span style={{ display:"block", fontFamily:"'Nunito',sans-serif", fontSize:10.5, color:C.gray, fontWeight:700, lineHeight:1 }}>dès</span>
+                          <span style={{ display:"block", fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:14, color:"#12854B", whiteSpace:"nowrap" }}>{resumeFam.meilleur.toLocaleString('fr-FR', { minimumFractionDigits:2, maximumFractionDigits:2 })} {resumeFam.unite === 'L' ? '€/L' : '€/kg'}</span>
+                        </span>
+                      )}
                       <span style={{ fontFamily:"'Nunito',sans-serif", fontSize:16, color:C.gray, transform: ouvert?"rotate(90deg)":"none", transition:"transform 0.15s" }}>›</span>
                     </button>
                     {ouvert && (
-                      <FamilleDepliee membres={e.membres} items={items} onAdd={addItem}
+                      <FamilleDepliee membres={e.membres} items={items} onAdd={addItem} intro={false}
                         onUpdate={onUpdate} onRemove={onRemove} modeRayon onOpenProduct={setOpenProduct} />
                     )}
                   </div>

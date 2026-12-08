@@ -1,0 +1,155 @@
+import { describe, it, expect } from 'vitest';
+import {
+  jetonsNom, precisionDe, regrouperFiches, rangRecherche, classerGroupes,
+  resumerPrixGroupe, decouperEnLots,
+} from './catalogueGroupes';
+
+const BOEUF = 'sc-boeuf';
+const CHARCUT = 'sc-charcuterie';
+const fiche = (id, nom, sc = BOEUF) => ({ id, nom_reference: nom, sous_categorie_id: sc });
+
+describe('jetonsNom', () => {
+  it('rapproche haché / hachée / hachés et ignore les petits mots', () => {
+    expect(jetonsNom('Viande hachée')).toEqual(jetonsNom('viandes hachés'));
+    expect(jetonsNom('Brochette de bœuf')).toEqual(['brochett', 'boeuf']);
+  });
+});
+
+describe('regrouperFiches', () => {
+  // Les fiches réelles du rayon Bœuf au 08/12/2026.
+  const hache = [
+    fiche(1, 'Viande hachée'),
+    fiche(2, 'Viande hachée 5% MG Férial'),
+    fiche(3, 'Viande hachée 15%'),
+    fiche(4, 'Haché viande 15% mg'),
+    fiche(5, 'Entrecôte'),
+    fiche(6, 'Steak haché'),
+    fiche(7, 'Steak haché pur bœuf 15% MG'),
+    fiche(8, 'Corned Beef Hereford 7 Oz', 'sc-conserves'),
+  ];
+
+  it('une seule carte « Viande hachée » avec ses fiches jumelles', () => {
+    const groupes = regrouperFiches(hache);
+    expect(groupes.map(g => g.base.nom_reference)).toEqual(['Viande hachée', 'Entrecôte', 'Steak haché', 'Corned Beef Hereford 7 Oz']);
+    expect(groupes[0].membres.map(m => m.id)).toEqual([1, 2, 3, 4]);
+    expect(groupes[2].membres.map(m => m.id)).toEqual([6, 7]);
+  });
+
+  it('les intertitres disent ce qui distingue chaque fiche', () => {
+    const [g] = regrouperFiches(hache);
+    expect(g.libelles.get(1)).toBe('Viande hachée');
+    expect(g.libelles.get(2)).toBe('5% MG Férial');
+    expect(g.libelles.get(3)).toBe('15%');
+    expect(g.libelles.get(4)).toBe('15% mg');
+  });
+
+  it('ne rapproche jamais deux rayons différents', () => {
+    const groupes = regrouperFiches([fiche(1, 'Jambon', CHARCUT), fiche(2, 'Chips jambon', 'sc-chips')]);
+    expect(groupes).toHaveLength(2);
+  });
+
+  it('la fiche de base passe en tête même si elle arrive après', () => {
+    const groupes = regrouperFiches([fiche(2, 'Lardons fumés supérieurs', CHARCUT), fiche(1, 'Lardons fumés', CHARCUT)]);
+    expect(groupes).toHaveLength(1);
+    expect(groupes[0].base.id).toBe(1);
+    expect(groupes[0].membres.map(m => m.id)).toEqual([1, 2]);
+  });
+
+  it('remonte jusqu\'à la fiche la plus générale', () => {
+    const groupes = regrouperFiches([
+      fiche(1, 'Lardons', CHARCUT), fiche(2, 'Lardons fumés', CHARCUT), fiche(3, 'Lardons fumés supérieur UPF ECO+', CHARCUT),
+    ]);
+    expect(groupes).toHaveLength(1);
+    expect(groupes[0].membres.map(m => m.id)).toEqual([1, 2, 3]);
+  });
+
+  it('deux noms équivalents : la première fiche est la base, sans boucle', () => {
+    const groupes = regrouperFiches([fiche(1, 'Haché vrac'), fiche(2, 'Hache vrac')]);
+    expect(groupes).toHaveLength(1);
+    expect(groupes[0].base.id).toBe(1);
+  });
+
+  it('des fiches sans rapport restent chacune à part, dans l\'ordre', () => {
+    const groupes = regrouperFiches([fiche(1, 'Chorizo', CHARCUT), fiche(2, 'Coppa', CHARCUT), fiche(3, 'Rillettes', CHARCUT)]);
+    expect(groupes.map(g => g.base.id)).toEqual([1, 2, 3]);
+    expect(groupes.every(g => g.membres.length === 1)).toBe(true);
+  });
+
+  it('entrée vide ou abîmée : jamais de plantage', () => {
+    expect(regrouperFiches(null)).toEqual([]);
+    expect(regrouperFiches([null, { id: 1 }])).toHaveLength(1);
+  });
+});
+
+describe('precisionDe', () => {
+  it('rend le nom entier si rien ne distingue', () => {
+    expect(precisionDe('Viande hachée', ['viand', 'hach'])).toBe('Viande hachée');
+  });
+});
+
+describe('rangRecherche / classerGroupes', () => {
+  it('range par proximité avec ce qui a été tapé', () => {
+    expect(rangRecherche('Viande hachée', 'viande h')).toBe(0);
+    expect(rangRecherche('Dés de jambon', 'jambon')).toBe(1);
+    expect(rangRecherche('Corned Beef Hereford 7 Oz', 'viande h')).toBe(2);
+    expect(rangRecherche('Œufs frais', 'oeuf')).toBe(0);
+  });
+
+  it('les voisins lointains passent après, sans être cachés', () => {
+    const groupes = regrouperFiches([
+      fiche(8, 'Corned Beef Hereford 7 Oz', 'sc-conserves'), fiche(9, 'Rôti de viande', BOEUF), fiche(1, 'Viande hachée'),
+    ]);
+    const { directs, proches } = classerGroupes(groupes, 'viande');
+    expect(directs.map(g => g.base.id)).toEqual([1, 9]);
+    expect(proches.map(g => g.base.id)).toEqual([8]);
+  });
+
+  it('recherche par marque (aucun nom ne correspond) : personne n\'est relégué', () => {
+    const groupes = regrouperFiches([fiche(1, 'Lardons fumés', CHARCUT), fiche(2, 'Jambon cuit', CHARCUT)]);
+    const { directs, proches } = classerGroupes(groupes, 'herta');
+    expect(directs).toHaveLength(2);
+    expect(proches).toHaveLength(0);
+  });
+});
+
+describe('resumerPrixGroupe', () => {
+  const ligne = (produit_id, prix_total, quantite_nette, unite_quantite, extra = {}) =>
+    ({ produit_id, prix_total, quantite_nette, unite_quantite, nombre_unites: 1, slug_enseigne: 'carrefour', ...extra });
+
+  it('meilleur prix au kilo sûr du groupe, enseignes comptées', () => {
+    const r = resumerPrixGroupe([
+      ligne(1, 5, 500, 'g'),                                   // 10 €/kg
+      ligne(2, 2.4, 0.25, 'kg', { slug_enseigne: 'auchan' }),  // 9,60 €/kg
+      ligne(99, 1, 1, 'kg'),                                   // autre produit
+    ], [1, 2], 1);
+    expect(r.meilleur).toBeCloseTo(9.6);
+    expect(r.unite).toBe('kg');
+    expect(r.nbEnseignes).toBe(2);
+    expect(r.nbPrix).toBe(2);
+  });
+
+  it('une quantité inventée ne donne jamais de prix au kilo', () => {
+    const r = resumerPrixGroupe([ligne(1, 3, 1, 'kg', { quantite_fiable: false })], [1], 1);
+    expect(r.meilleur).toBeNull();
+    expect(r.nbPrix).toBe(1);
+  });
+
+  it('des prix « à la pièce » : pas de prix au kilo mais des relevés comptés', () => {
+    const r = resumerPrixGroupe([ligne(1, 1.89, 1, 'pièce'), ligne(1, 2.1, 1, 'pièce')], [1], 1);
+    expect(r.meilleur).toBeNull();
+    expect(r.nbPrix).toBe(2);
+  });
+
+  it('repère une fiche de base vendue seulement en marque distributeur', () => {
+    expect(resumerPrixGroupe([ligne(1, 2, 500, 'g', { est_mdd: true })], [1], 1).mddSeulement).toBe(true);
+    expect(resumerPrixGroupe([ligne(1, 2, 500, 'g', { est_mdd: true }), ligne(1, 3, 500, 'g')], [1], 1).mddSeulement).toBe(false);
+    expect(resumerPrixGroupe([], [1], 1).mddSeulement).toBe(false);
+  });
+});
+
+describe('decouperEnLots', () => {
+  it('découpe sans doublon ni vide', () => {
+    expect(decouperEnLots([1, 2, 2, null, 3], 2)).toEqual([[1, 2], [3]]);
+    expect(decouperEnLots([], 2)).toEqual([]);
+  });
+});
