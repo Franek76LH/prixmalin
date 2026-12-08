@@ -187,3 +187,19 @@ describe('libellesAffichage', () => {
     expect(libellesAffichage(g, []).get(1)).toBe('Entrecôte');
   });
 });
+
+describe('jambon cuit après le rangement en base du 08/12 (chantier 266)', () => {
+  it('une seule carte « Jambon cuit », précisions sans la marque', () => {
+    const groupes = regrouperFiches([
+      fiche(1, 'Jambon cuit', CHARCUT),
+      fiche(2, "Jambon cuit à l'étouffée", CHARCUT),
+      fiche(3, 'Jambon cuit -25 % de sel sans nitrite', CHARCUT),
+      fiche(4, 'Cappelletti jambon', 'sc-traiteur'),
+    ]);
+    expect(groupes.map(g => g.base.nom_reference)).toEqual(['Jambon cuit', 'Cappelletti jambon']);
+    const lib = libellesAffichage(groupes[0], [{ produit_id: 2, nom_marque: 'Herta' }, { produit_id: 3, nom_marque: 'Herta' }]);
+    expect(lib.get(1)).toBe('Sans précision');
+    expect(lib.get(2)).toBe("À l'étouffée");
+    expect(lib.get(3)).toBe('-25 % de sel sans nitrite');
+  });
+});
