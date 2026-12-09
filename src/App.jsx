@@ -101,6 +101,8 @@ import ChoixScan from "./components/v2/ChoixScan";
 import EssaiEtiquettesSheet from "./components/EssaiEtiquettesSheet";
 import RafaleEtiquettesSheet from "./components/RafaleEtiquettesSheet";
 import { messageFinRafale } from "./lib/rafaleEtiquettes";
+import { lirePhotoFine } from "./lib/lirePhotoFine";
+import { bilanFin } from "./lib/lectureFine";
 import { creerFileEtiquettes, stockageNavigateur, messageVidage } from "./lib/fileEtiquettes";
 import { rapprocherEtiquettes, chargerIndices as chargerIndicesEtiquettes } from "./lib/rapprochementEtiquettes";
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
@@ -10659,14 +10661,19 @@ export default function App() {
   const [fileEtiquettes] = useState(() => creerFileEtiquettes(stockageNavigateur()));
   const toastEtiquettes = useRef(null);
   const depsEssaiEtiquettes = useMemo(() => {
-    const lire = async (corps) => {
+    const invoquer = async (corps) => {
       const { data, error } = await supabase.functions.invoke('lire-etiquettes-rayon', { body: corps });
       if (error) throw error;
       return data;
     };
+    // Chantier 273 — une photo gardée entière (rafale, pellicule) est lue
+    // finement : quarts + tuiles en taille réelle, fusionnés.
+    const lire = (corps) => (corps?.photo ? lirePhotoFine(corps, invoquer) : invoquer(corps));
     const viderFile = async ({ inclureDifferees = true } = {}) => {
-      const bilan = await fileEtiquettes.vider({ lire, inclureDifferees });
-      const message = messageVidage(bilan);
+      let lus = 0, complets = 0;
+      const bilan = await fileEtiquettes.vider({ lire, inclureDifferees, delaiMs: 240000, surLecture: (lu) => { const b = bilanFin(lu); lus += b.lus; complets += b.complets; } });
+      const base = messageVidage(bilan);
+      const message = base && lus > 0 ? `${base} · ${lus} prix lus, dont ${complets} complets` : base;
       if (message) toastEtiquettes.current?.(message);
       return bilan;
     };

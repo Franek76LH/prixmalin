@@ -33,7 +33,7 @@ serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     const corps: any = await req.json();
     const images = imagesDuCorps(corps);
-    const lecture = await lireRayon({ images, apiKey: Deno.env.get("OPENROUTER_API_KEY"), fetchFn: fetch });
+    const lecture = await lireRayon({ images, apiKey: Deno.env.get("OPENROUTER_API_KEY"), fetchFn: fetch, mode: corps?.mode === "fin" ? "fin" : "classique" });
 
     // Table d'essai : jamais bloquant (une erreur d'écriture n'empêche pas la réponse).
     let essaiId: string | null = null;

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   analyserReponse, construireCorps, lireRayon, imagesDuCorps, quantiteDepuisFormat, controleArithmetique,
-  eanValide, MODELES_RAYON, CONSIGNE_RAYON,
+  eanValide, MODELES_RAYON, CONSIGNE_RAYON, CONSIGNE_FIN, formatDeduit,
 } from './logique.ts';
 
 describe('chantier 261 — lecture des étiquettes de rayon (essai)', () => {
@@ -118,5 +118,36 @@ describe("formatDepuisLibelle (269)", () => {
   it("la consigne interdit la marque déduite du magasin", () => {
     expect(CONSIGNE_269).toContain("MAGASIN");
     expect(CONSIGNE_269).toContain("350G");
+  });
+});
+
+describe('chantier 273 — lecture fine et petite colonne', () => {
+  it('la consigne décrit la petite colonne (marque, prix au kilo, contenance)', () => {
+    expect(CONSIGNE_RAYON).toMatch(/PETITE COLONNE/);
+    expect(CONSIGNE_RAYON).toMatch(/Le kg/);
+  });
+  it('mode fin : on ne lit jamais une étiquette coupée ; mode classique inchangé', () => {
+    const fin = construireCorps(['AAA', 'BBB', 'CCC'], 'fin').messages[0].content;
+    expect(fin[fin.length - 1].text).toContain(CONSIGNE_FIN);
+    expect(fin[fin.length - 1].text).toContain(CONSIGNE_RAYON);
+    const classique = construireCorps(['AAA', 'BBB']).messages[0].content;
+    expect(classique[classique.length - 1].text).toBe(CONSIGNE_RAYON);
+  });
+  it('poids déduit du prix et du prix au kilo, arrondi à 5 g', () => {
+    expect(formatDeduit(1.70, 4.15, 'kg')).toBe('0.41 kg');
+    expect(formatDeduit(2.31, 4.62, 'kg')).toBe('0.5 kg');
+    expect(formatDeduit(0.94, 7.83, 'kg')).toBe('0.12 kg');
+    expect(formatDeduit(1.5, 2, 'L')).toBe('0.75 L');
+    expect(formatDeduit(3.91, 0.39, 'piece')).toBeNull();
+    expect(formatDeduit(2.31, null, 'kg')).toBeNull();
+  });
+  it('étiquette sans poids lu : format déduit et signalé, jamais « vérifié »', () => {
+    const l = analyserReponse(JSON.stringify({ verdict: 'ok', etiquettes_visibles: 2, etiquettes: [
+      { libelle: 'BOULE BON AP SEIGLE', marque: 'JACQUET', format: null, prix: 2.31, prix_unite: 4.62, unite: 'kg', certain: true },
+      { libelle: 'TARTINE P TIT DEJ COMPLET', marque: 'JACQUET', format: '0.41 Kg', prix: 1.70, prix_unite: 4.15, unite: 'kg', certain: true },
+    ] }));
+    expect(l.etiquettes[0]).toMatchObject({ format: '0.5 kg', format_deduit: true, controle: 'impossible' });
+    expect(l.etiquettes[1]).toMatchObject({ format: '0.41 Kg', controle: 'ok' });
+    expect(l.etiquettes[1].format_deduit).toBeUndefined();
   });
 });

@@ -27,3 +27,31 @@ export function decouperSource(source, w, h) {
 export function preparerSource(source, w, h) {
   return { images: decouperSource(source, w, h), mesures: mesurerSource(source, w, h) };
 }
+
+// Chantier 273 — tuiles en taille réelle (aucune réduction) pour la lecture fine.
+export function decouperRects(source, rects) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  return rects.map(p => {
+    canvas.width = p.l; canvas.height = p.h;
+    ctx.drawImage(source, p.x, p.y, p.l, p.h, 0, 0, p.l, p.h);
+    return canvas.toDataURL('image/jpeg', 0.88).split(',')[1];
+  });
+}
+
+// La photo entière, gardée telle quelle dans la file (découpée à la lecture).
+export function canevasVersBlob(canevas, qualite = 0.92) {
+  return new Promise((resoudre, rejeter) => {
+    canevas.toBlob(b => (b ? resoudre(b) : rejeter(new Error('Photo impossible à garder'))), 'image/jpeg', qualite);
+  });
+}
+
+export function chargerImage(fichier) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(fichier);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Impossible de lire la photo')); };
+    img.src = url;
+  });
+}

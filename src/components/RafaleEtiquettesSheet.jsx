@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { T } from './v2/theme';
 import { reglagesAppareil, verdictRafale, texteCompteur, finesse, messageAppareilRefuse, DUREE_VERDICT_MS } from '../lib/rafaleEtiquettes';
-import { mesurerSource, decouperSource } from '../lib/preparerPhotoEtiquettes';
+import { mesurerSource, canevasVersBlob } from '../lib/preparerPhotoEtiquettes';
 
 const ouvrirParDefaut = () => navigator.mediaDevices.getUserMedia(reglagesAppareil());
 
@@ -59,9 +59,11 @@ export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoPar
     const prise = refPrise.current;
     if (!prise) return reprendre();
     try {
-      const images = (deps.decouper || decouperSource)(prise.canevas, prise.l, prise.h);
+      // Chantier 273 — la photo est gardée ENTIÈRE : elle sera découpée
+      // finement au moment de la lecture (petite colonne des étiquettes).
+      const photo = await (deps.versPhoto || canevasVersBlob)(prise.canevas);
       const mesures = { ...prise.mesures, source: 'rafale', finesse: finesse(prise.l, prise.h) };
-      await deps.file.ajouter({ images, magasinId: magasin?.magasin_id ?? null, mesures }, Date.now(), { differee: true });
+      await deps.file.ajouter({ photo, magasinId: magasin?.magasin_id ?? null, mesures }, Date.now(), { differee: true });
       refGardees.current += 1;
       if (!monte.current) return;
       setSouci(null); setGardees(refGardees.current);

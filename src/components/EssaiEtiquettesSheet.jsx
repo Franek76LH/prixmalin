@@ -17,18 +17,8 @@ import {
   titreResultat, conseilResultat, euros, prixUnite, bilanSeance, MESSAGES_VERDICT,
 } from '../lib/etiquettesRayon';
 import { avecDelai } from '../lib/fileEtiquettes';
-import { preparerSource } from '../lib/preparerPhotoEtiquettes';
+import { preparerSource, chargerImage } from '../lib/preparerPhotoEtiquettes';
 import { bilanRapprochement, messageRapprochement, LIBELLES_STATUT } from '../lib/rapprochementEtiquettes';
-
-function chargerImage(fichier) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(fichier);
-    const img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Impossible de lire la photo')); };
-    img.src = url;
-  });
-}
 
 // Photo -> parties JPEG (base64) + mesures de netteté et de lumière.
 async function preparerPhoto(fichier) {
@@ -98,6 +88,7 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
   const [rappro, setRappro] = useState(null);
   const refFichier = useRef(null);
   const refPellicule = useRef(null);
+  const refPlusieurs = useRef(null);
 
   const prendrePhoto = () => refFichier.current?.click();
   // Chantier 267 — une photo déjà prise avec l'appareil du téléphone (quand
@@ -149,11 +140,29 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
   // « Ne pas attendre » : la lecture continue toute seule, on passe à la suite.
   const nePasAttendre = () => { jeton.current += 1; setLecture(null); setEtape('accueil'); };
 
+  // Chantier 273 — plusieurs photos déjà prises (appareil normal du téléphone) :
+  // gardées entières dans la file, puis lues finement l'une après l'autre.
+  async function photosChoisies(ev) {
+    const fichiers = [...(ev.target.files || [])];
+    ev.target.value = '';
+    if (!fichiers.length || !deps.file) return;
+    const base = Date.now();
+    try {
+      for (let i = 0; i < fichiers.length; i++) {
+        await deps.file.ajouter({ photo: fichiers[i], magasinId: magasin?.magasin_id ?? null, mesures: { source: 'pellicule' } }, base + i, { differee: true });
+      }
+    } catch { /* le compteur dira combien sont gardées */ }
+    await recompter();
+    lireMaintenant();
+  }
+
   async function lireMaintenant() {
     if (!deps.viderFile || vidage) return;
     setVidage(true);
     let bilan = null;
+    const suivi = setInterval(recompter, 4000); // le compteur descend pendant la lecture
     try { bilan = await deps.viderFile(); } catch { /* le compteur dira ce qui reste */ }
+    clearInterval(suivi);
     const reste = await recompter();
     if (!monte.current) return;
     if (bilan?.lues > 0) setLuesEnFond(n => n + bilan.lues);
@@ -186,6 +195,7 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
       }}>
         <input ref={refFichier} type="file" accept="image/*" capture="environment" onChange={photoChoisie} style={{ display: 'none' }} />
         <input ref={refPellicule} type="file" accept="image/*" onChange={photoChoisie} style={{ display: 'none' }} />
+        <input ref={refPlusieurs} type="file" accept="image/*" multiple onChange={photosChoisies} style={{ display: 'none' }} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 19, color: T.texte }}>🏷️ Essai étiquettes</div>
           <button onClick={onFermer} aria-label="Fermer" style={{ border: 'none', background: T.trait, color: T.texteDoux, width: 32, height: 32, borderRadius: '50%', cursor: 'pointer', fontSize: 16 }}>✕</button>
@@ -201,7 +211,7 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
             {luesEnFond > 0 && <div>✓ {luesEnFond} photo{luesEnFond > 1 ? 's' : ''} lue{luesEnFond > 1 ? 's' : ''} pendant que tu continuais.</div>}
             {enAttente > 0 && deps.viderFile && (
               <button onClick={lireMaintenant} disabled={vidage} style={{ marginTop: 6, border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontFamily: T.police, fontWeight: 900, fontSize: 13, color: T.rouge, textDecoration: 'underline' }}>
-                {vidage ? 'Lecture en cours… garde l\'app ouverte' : '↻ Les lire maintenant'}
+                {vidage ? 'Lecture en détail en cours (environ 30 secondes par photo)… garde l\'app ouverte' : '↻ Les lire maintenant'}
               </button>
             )}
           </div>
@@ -220,6 +230,7 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
             {onRafale && !article && <Bouton onClick={onRafale}>📸 Rafale — plusieurs photos d'affilée</Bouton>}
             <Bouton plein={!(onRafale && !article)} onClick={prendrePhoto}>📷 Prendre une photo{onRafale && !article ? ' et la lire tout de suite' : ''}</Bouton>
             <Bouton plein={false} couleur={T.texteDoux} onClick={choisirPhoto}>🖼️ Choisir une photo déjà prise</Bouton>
+            {deps.file && deps.viderFile && !article && <Bouton plein={false} couleur={T.texteDoux} onClick={() => refPlusieurs.current?.click()}>🗂️ Lire en détail plusieurs photos déjà prises</Bouton>}
           </>
         )}
 

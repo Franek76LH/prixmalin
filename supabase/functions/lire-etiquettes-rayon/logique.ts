@@ -28,6 +28,7 @@ Règles :
 - "libelle" : le nom imprimé sur l'étiquette, tel quel.
 - "marque" : UNIQUEMENT si le nom de la marque du produit est écrit dans le texte de l'étiquette (souvent dans le nom : "… JACQUET", "KINDER …"). Ne la déduis JAMAIS de l'emballage posé au-dessus, ni du nom ou du logo du MAGASIN imprimé sur l'étiquette (Casino, Vival, Carrefour, Leclerc… ne sont pas la marque d'un produit d'une autre marque). Au moindre doute : null.
 - "format" : la contenance imprimée ("100 g", "1,5 L", "6 x 33 cl", "x3 100 g"). Elle est très souvent COLLÉE À LA FIN DU NOM ("PAVE FARINE COMPLETE 350G", "BRIOCH BURG NAT.X4 250G") : recopie-la aussi dans "format" ("350G", "x4 250G"). Une contenance se termine par une unité (G, KG, ML, CL, L) : en petits caractères, la lettre G finale ressemble à un 0 ("350G" et non "3500") — regarde de près. Si l'unité n'est vraiment pas lisible : "format" à null, n'invente pas.
+- LA PETITE COLONNE : sur les étiquettes électroniques, sous le bandeau du nom et à côté du gros prix, il y a une colonne de toutes petites lignes. Lis-la ligne par ligne, c'est là que se trouvent : la MARQUE (un mot seul en majuscules : "JACQUET", "LU", "PATURAGES") -> "marque" ; le PRIX AU KILO OU AU LITRE ("4.62€ Le kg", "12,30 €/L") -> "prix_unite" et "unite" ; la CONTENANCE ("0.5 Kg", "0.41 Kg", "4x100 G", "75 cl") -> "format". Ignore les autres petites lignes (Fcst, Cdt, Sflc, numéros internes).
 - "prix" : le prix de vente NORMAL en euros (le gros prix). Une remise ou une offre (carte, 2+1, -30 %, 2e à -50 %, lot) va dans "promo" en texte, jamais dans "prix". Si l'étiquette n'affiche qu'un prix promotionnel, mets-le dans "promo" et "prix" à null.
 - "prix_unite" : le prix au kilo, au litre ou à la pièce IMPRIMÉ sur l'étiquette, avec "unite". Ne le calcule jamais.
 - "code_barres" : seulement les chiffres réellement lisibles en entier (8 ou 13 chiffres), sinon null.
@@ -37,14 +38,20 @@ Règles :
 - "etiquettes_visibles" : nombre d'étiquettes de prix que tu vois dans la photo, lisibles ou non.
 - "verdict" : "ok" si la plupart des étiquettes visibles sont lisibles ; "trop_loin" si on voit les gros prix mais pas le petit texte (nom, format) ; "flou" si la photo est floue ou bougée ; "reflet" si des reflets cachent les étiquettes ; "sombre" si trop sombre ; "pas_d_etiquette" si ce n'est pas un rayon avec des étiquettes de prix.`;
 
-export function construireCorps(images: string[]) {
+// Chantier 273 — lecture FINE : les parties sont des vues en taille réelle
+// d'une même bande du rayon, de gauche à droite, qui se recouvrent largement.
+// Une étiquette coupée par un bord est entière dans la vue voisine : on ne
+// lit jamais une étiquette coupée (noms tronqués vus le 09/12).
+export const CONSIGNE_FIN = `Précision pour cette demande : les parties sont des vues RAPPROCHÉES d'une même bande du rayon, de gauche à droite, qui se recouvrent LARGEMENT. Une étiquette coupée par le bord d'une image est entière dans une autre : ne liste JAMAIS une étiquette dont le nom ou le prix est coupé par un bord. Les petits caractères sont lisibles ici : lis la petite colonne de chaque étiquette avec soin.`;
+
+export function construireCorps(images: string[], mode: "classique" | "fin" = "classique") {
   const n = images.length;
   const contenu: unknown[] = [];
   images.forEach((b64, i) => {
     if (n > 1) contenu.push({ type: "text", text: `Partie ${i + 1} sur ${n}` });
     contenu.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } });
   });
-  contenu.push({ type: "text", text: CONSIGNE_RAYON });
+  contenu.push({ type: "text", text: mode === "fin" ? `${CONSIGNE_RAYON}\n${CONSIGNE_FIN}` : CONSIGNE_RAYON });
   return {
     model: MODELES_RAYON[0],
     models: MODELES_RAYON,
@@ -117,11 +124,22 @@ export function controleArithmetique(e: { prix: number | null; prix_unite: numbe
   return Math.abs(calcule - e.prix_unite) / e.prix_unite <= 0.03 ? "ok" : "ecart";
 }
 
+// Chantier 273 — le poids n'est pas lu, mais le gros prix et le prix au kilo
+// le sont : poids = prix ÷ prix au kilo, arrondi à 5 g (ou 5 ml). C'est un
+// calcul, pas une lecture : marqué « format_deduit », contrôle « impossible ».
+export function formatDeduit(prix: number | null, prixUnite: number | null, unite: string | null): string | null {
+  if (prix == null || prixUnite == null || !(prixUnite > 0) || (unite !== "kg" && unite !== "L")) return null;
+  const q = Math.round((prix / prixUnite) / 0.005) * 0.005;
+  if (!(q >= 0.02 && q <= 50)) return null;
+  return `${String(Math.round(q * 1000) / 1000)} ${unite}`;
+}
+
 export type Etiquette = {
   libelle: string | null; marque: string | null; format: string | null;
   prix: number | null; prix_unite: number | null; unite: "kg" | "L" | "piece" | null;
   code_barres: string | null; promo: string | null; certain: boolean;
   controle: "ok" | "ecart" | "impossible";
+  format_deduit?: boolean;
 };
 
 export const LECTURE_VIDE = { verdict: "pas_d_etiquette", etiquettes_visibles: 0, etiquettes: [] as Etiquette[] };
@@ -156,6 +174,10 @@ export function analyserReponse(brut: string) {
       controle: "impossible",
     };
     e.controle = controleArithmetique(e);
+    if (!e.format) {
+      const deduit = formatDeduit(e.prix, e.prix_unite, e.unite);
+      if (deduit) { e.format = deduit; e.format_deduit = true; }
+    }
     // Doublon (même étiquette vue dans deux parties) : même libellé, même prix.
     const cle = `${normaliser(e.libelle)}|${e.prix ?? ""}|${normaliser(e.format)}`;
     if (vues.has(cle)) continue;
@@ -184,8 +206,9 @@ export function imagesDuCorps(corps: unknown): string[] {
   return images;
 }
 
-export async function lireRayon({ images, apiKey, fetchFn, journal = console }: {
+export async function lireRayon({ images, apiKey, fetchFn, journal = console, mode = "classique" }: {
   images: string[];
+  mode?: "classique" | "fin";
   apiKey: string | undefined;
   fetchFn: typeof fetch;
   journal?: Journal;
@@ -195,7 +218,7 @@ export async function lireRayon({ images, apiKey, fetchFn, journal = console }: 
   const r = await fetchFn("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-    body: JSON.stringify(construireCorps(images)),
+    body: JSON.stringify(construireCorps(images, mode)),
   });
   // deno-lint-ignore no-explicit-any
   const data: any = await r.json();
