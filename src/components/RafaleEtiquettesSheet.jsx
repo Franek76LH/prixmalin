@@ -99,7 +99,6 @@ export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoPar
     <div role="dialog" aria-label="Rafale d'étiquettes" style={{ position: 'fixed', inset: 0, background: '#000', zIndex: 320, display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(10px + env(safe-area-inset-top, 0px)) 14px 10px' }}>
         <div style={{ ...texte, fontWeight: 900, fontSize: 16 }} aria-live="polite">📥 {texteCompteur(gardees)}</div>
-        <button onClick={terminer} style={{ border: 'none', background: '#fff', color: '#000', borderRadius: 18, padding: '9px 18px', fontFamily: T.police, fontWeight: 900, fontSize: 15, cursor: 'pointer' }}>Terminé</button>
       </div>
 
       <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
@@ -135,7 +134,11 @@ export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoPar
       <div style={{ padding: '12px 14px calc(18px + env(safe-area-inset-bottom, 0px))', textAlign: 'center' }}>
         {souci && <div style={{ ...texte, fontSize: 13, fontWeight: 800, color: '#FFD27A', marginBottom: 8 }}>{souci}</div>}
         <button onClick={declencher} disabled={etat !== 'pret'} aria-label="Prendre la photo" style={rond} />
-        <div style={{ ...texte, fontSize: 12, opacity: 0.8, marginTop: 8 }}>Rien n'est lu maintenant : les photos sont gardées sur ton téléphone{magasin?.nom ? ` · ${magasin.nom}` : ''}.</div>
+        <div style={{ ...texte, fontSize: 12, opacity: 0.8, marginTop: 6 }}>Rien n'est lu maintenant : les photos sont gardées sur ton téléphone{magasin?.nom ? ` · ${magasin.nom}` : ''}.</div>
+        {/* Retour de François (09/12) : bouton de fin en bas, au milieu, bien visible. */}
+        <button onClick={terminer} style={{ display: 'block', width: '100%', maxWidth: 340, margin: '10px auto 0', border: 'none', background: '#19A34A', color: '#fff', borderRadius: 16, padding: '14px 18px', fontFamily: T.police, fontWeight: 900, fontSize: 17, cursor: 'pointer' }}>
+          ✓ Terminé{gardees > 0 ? ` — ${texteCompteur(gardees)}` : ''}
+        </button>
       </div>
     </div>
   );
