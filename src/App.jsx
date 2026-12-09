@@ -99,6 +99,8 @@ import { classerMagasinsComparables, ETAT_INSUFFISANT as CLASSEMENT_INSUFFISANT 
 import EcranEconomies from "./components/v2/EcranEconomies";
 import ChoixScan from "./components/v2/ChoixScan";
 import EssaiEtiquettesSheet from "./components/EssaiEtiquettesSheet";
+import RafaleEtiquettesSheet from "./components/RafaleEtiquettesSheet";
+import { messageFinRafale } from "./lib/rafaleEtiquettes";
 import { creerFileEtiquettes, stockageNavigateur, messageVidage } from "./lib/fileEtiquettes";
 import { rapprocherEtiquettes, chargerIndices as chargerIndicesEtiquettes } from "./lib/rapprochementEtiquettes";
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
@@ -9675,7 +9677,7 @@ function LigneArticleCourses({ article, variante, onCocher, onIntrouvable, onRes
   );
 }
 
-function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, onRemplacer = null, onAnnulerRemplacement = null, onChangerVariante = null, onTerminer, onPasserEnCaisse, onAnnulerCourses = null, syncEchec = false, onPhotoEtiquette = null, articlesPhotographies = null }) {
+function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, onRemplacer = null, onAnnulerRemplacement = null, onChangerVariante = null, onTerminer, onPasserEnCaisse, onAnnulerCourses = null, syncEchec = false, onPhotoEtiquette = null, articlesPhotographies = null, onRafale = null }) {
   // Chantier 250 — confirmation de « Annuler mes courses » (en ligne, pas de boîte du navigateur).
   const [confirmeAnnulation, setConfirmeAnnulation] = useState(false);
   const F = "'Nunito',sans-serif";
@@ -9767,6 +9769,14 @@ function CoursesTab({ session, onChangerEtat, onAjouterNote, onSupprimerNote, on
         <div style={{ background:"#F2F7FF", border:"1px solid #D6E4FF", borderRadius:10, padding:"8px 12px", marginBottom:12, fontFamily:F, fontWeight:700, fontSize:12.5, color:"#1D3F7A" }}>
           📷 Pense à photographier 2 ou 3 étiquettes : touche 📷 à côté d'un article, de près.
         </div>
+      )}
+
+      {/* Chantier 272 — mode rafale (essai, François) : un appui depuis les
+          courses, à rouvrir à chaque rayon. */}
+      {onRafale && (
+        <button onClick={onRafale} style={{ width:"100%", background:"#fff", border:"2px solid #1D3F7A", borderRadius:12, padding:"11px 12px", marginBottom:12, fontFamily:F, fontWeight:900, fontSize:14.5, color:"#1D3F7A", cursor:"pointer" }}>
+          📸 Rafale d'étiquettes de ce rayon
+        </button>
       )}
 
       {/* À PRENDRE — sections par rayon (catégorie), ordre de la base. Un
@@ -10634,6 +10644,11 @@ export default function App() {
   const [showScanChoix, setShowScanChoix]  = useState(false);
   // Chantier 261 — essai « étiquettes de rayon » (François seulement).
   const [showEssaiEtiquettes, setShowEssaiEtiquettes] = useState(false);
+  // Chantier 272 — mode rafale : l'appareil reste ouvert, les photos sont
+  // gardées et lues plus tard (jamais pendant la rafale ni pendant les courses).
+  const [showRafaleEtiquettes, setShowRafaleEtiquettes] = useState(false);
+  const etatRafale = useRef({ ouverte: false, courses: false });
+  useEffect(() => { etatRafale.current = { ouverte: showRafaleEtiquettes, courses: !!sessionCoursesActive }; });
   // Chantier 265 — photo d'étiquette depuis un article des courses (article ou
   // null) ; articles déjà photographiés pendant la séance (mémoire de l'écran).
   const [etiquetteArticle, setEtiquetteArticle] = useState(null);
@@ -10649,8 +10664,8 @@ export default function App() {
       if (error) throw error;
       return data;
     };
-    const viderFile = async () => {
-      const bilan = await fileEtiquettes.vider({ lire });
+    const viderFile = async ({ inclureDifferees = true } = {}) => {
+      const bilan = await fileEtiquettes.vider({ lire, inclureDifferees });
       const message = messageVidage(bilan);
       if (message) toastEtiquettes.current?.(message);
       return bilan;
@@ -10665,7 +10680,10 @@ export default function App() {
     const tenter = () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      depsEssaiEtiquettes.viderFile().catch(e => console.error("File des étiquettes :", e));
+      // Chantier 272 — rien pendant une rafale ; les photos de rafale
+      // attendent la fin des courses (ou le bouton « Les lire maintenant »).
+      if (etatRafale.current.ouverte) return;
+      depsEssaiEtiquettes.viderFile({ inclureDifferees: !etatRafale.current.courses }).catch(e => console.error("File des étiquettes :", e));
     };
     tenter();
     window.addEventListener('online', tenter);
@@ -12518,7 +12536,8 @@ export default function App() {
               progression={calculerProgression(sessionCoursesActive.articles)} magasin={sessionCoursesActive.magasin?.nom ?? null}/>
           )}
           {loaded && tab==="courses" && sessionCoursesAccessible && sessionCoursesActive && <CoursesTab session={sessionCoursesActive} onChangerEtat={changerEtatArticleSession} onAjouterNote={ajouterNoteCourses} onSupprimerNote={supprimerNoteCourses} onRemplacer={remplacerArticleCourses} onAnnulerRemplacement={annulerRemplacementCourses} onChangerVariante={changerVarianteArticleCourses} onTerminer={demanderTerminerCourses} onPasserEnCaisse={()=>setCaisseCourses(true)} onAnnulerCourses={()=>annulerCoursesVersListe()} syncEchec={syncCoursesEchec}
-            onPhotoEtiquette={estFrancois ? (article)=>setEtiquetteArticle(article) : null} articlesPhotographies={articlesPhotographies}/>}
+            onPhotoEtiquette={estFrancois ? (article)=>setEtiquetteArticle(article) : null} articlesPhotographies={articlesPhotographies}
+            onRafale={estFrancois ? ()=>setShowRafaleEtiquettes(true) : null}/>}
           {loaded && tab==="list"      && <ListTab variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
           {loaded && tab==="catalog"   && <CatalogTab   focusRecherche={modeCatalogue==="recherche"} items={items} onAdd={addItem} onUpdate={updateItem} onRemove={removeItem} setTab={setTab} onDicter={accesAvance ? ()=>setTab("micro") : null}/>}
           {/* Chantier 160 — des courses en cours : on peut y revenir d'ici. */}
@@ -12691,7 +12710,23 @@ export default function App() {
             article={etiquetteArticle}
             deps={depsEssaiEtiquettes}
             onLu={(article) => { if (article?.cle) setArticlesPhotographies(prev => new Set(prev).add(article.cle)); }}
+            onRafale={() => { setShowEssaiEtiquettes(false); setEtiquetteArticle(null); setShowRafaleEtiquettes(true); }}
             onFermer={() => { setShowEssaiEtiquettes(false); setEtiquetteArticle(null); }}
+          />
+        )}
+        {/* Chantier 272 — mode rafale (François seulement) : aucune lecture pendant la prise. */}
+        {showRafaleEtiquettes && estFrancois && (
+          <RafaleEtiquettesSheet
+            magasin={sessionCoursesAccessible && sessionCoursesActive ? (sessionCoursesActive.magasin ?? null) : null}
+            deps={depsEssaiEtiquettes}
+            onPhotoParPhoto={() => { setShowRafaleEtiquettes(false); setShowEssaiEtiquettes(true); }}
+            onFermer={(n) => {
+              setShowRafaleEtiquettes(false);
+              const enCourses = !!(sessionCoursesAccessible && sessionCoursesActive);
+              const message = messageFinRafale(n, enCourses);
+              if (message) showAppToast(message);
+              if (n > 0 && !enCourses) depsEssaiEtiquettes.viderFile().catch(e => console.error("File des étiquettes :", e));
+            }}
           />
         )}
         {/* Chantier 120 — import d'un ticket dématérialisé : même aval que

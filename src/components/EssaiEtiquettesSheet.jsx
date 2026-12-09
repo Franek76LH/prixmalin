@@ -13,10 +13,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { T } from './v2/theme';
 import {
-  planDecoupage, tailleEnvoi, mesurerGris, rgbaVersGris, problemeLocal,
+  problemeLocal,
   titreResultat, conseilResultat, euros, prixUnite, bilanSeance, MESSAGES_VERDICT,
 } from '../lib/etiquettesRayon';
 import { avecDelai } from '../lib/fileEtiquettes';
+import { preparerSource } from '../lib/preparerPhotoEtiquettes';
 import { bilanRapprochement, messageRapprochement, LIBELLES_STATUT } from '../lib/rapprochementEtiquettes';
 
 function chargerImage(fichier) {
@@ -32,24 +33,7 @@ function chargerImage(fichier) {
 // Photo -> parties JPEG (base64) + mesures de netteté et de lumière.
 async function preparerPhoto(fichier) {
   const img = await chargerImage(fichier);
-  const w = img.naturalWidth, h = img.naturalHeight;
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-
-  // Mesures sur une image réduite (rapide).
-  const k = Math.min(1, 512 / Math.max(w, h));
-  canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const donnees = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  const mesures = { ...mesurerGris(rgbaVersGris(donnees, canvas.width, canvas.height), canvas.width, canvas.height), largeur: w, hauteur: h };
-
-  const images = planDecoupage(w, h).map(p => {
-    const t = tailleEnvoi(p.l, p.h);
-    canvas.width = t.l; canvas.height = t.h;
-    ctx.drawImage(img, p.x, p.y, p.l, p.h, 0, 0, t.l, t.h);
-    return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-  });
-  return { images, mesures };
+  return preparerSource(img, img.naturalWidth, img.naturalHeight);
 }
 
 function Bouton({ children, onClick, plein = true, couleur = T.rouge, desactive = false }) {
@@ -95,7 +79,8 @@ function LigneEtiquette({ e, r = null }) {
 
 // Chantier 265 — `article` : photo demandée depuis un article des courses
 // (on sait alors de quel produit il s'agit) ; `onLu(article)` après une lecture.
-export default function EssaiEtiquettesSheet({ magasin = null, article = null, deps, onLu = null, onFermer }) {
+// Chantier 272 — `onRafale` : ouvre le mode rafale (appareil qui reste ouvert).
+export default function EssaiEtiquettesSheet({ magasin = null, article = null, deps, onLu = null, onRafale = null, onFermer }) {
   const [etape, setEtape] = useState('accueil'); // accueil | alerte | lecture | resultat | attente | erreur
   const [enAttente, setEnAttente] = useState(0);  // photos gardées sur le téléphone, pas encore lues
   const [luesEnFond, setLuesEnFond] = useState(0); // lues pendant qu'on prenait la suivante
@@ -212,11 +197,11 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
 
         {(enAttente > 0 || luesEnFond > 0) && (
           <div style={{ background: T.jaunePale, borderRadius: T.rayon, padding: '10px 12px', marginBottom: 12, fontFamily: T.police, fontSize: 13, color: T.texte }}>
-            {enAttente > 0 && <div><b>📥 {enAttente} photo{enAttente > 1 ? 's' : ''} en attente de réseau</b> — {enAttente > 1 ? 'elles seront lues' : 'elle sera lue'} toute{enAttente > 1 ? 's' : ''} seule{enAttente > 1 ? 's' : ''} dès qu'il revient.</div>}
+            {enAttente > 0 && <div><b>📥 {enAttente} photo{enAttente > 1 ? 's' : ''} gardée{enAttente > 1 ? 's' : ''} sur ton téléphone</b>, pas encore lue{enAttente > 1 ? 's' : ''}.</div>}
             {luesEnFond > 0 && <div>✓ {luesEnFond} photo{luesEnFond > 1 ? 's' : ''} lue{luesEnFond > 1 ? 's' : ''} pendant que tu continuais.</div>}
             {enAttente > 0 && deps.viderFile && (
               <button onClick={lireMaintenant} disabled={vidage} style={{ marginTop: 6, border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontFamily: T.police, fontWeight: 900, fontSize: 13, color: T.rouge, textDecoration: 'underline' }}>
-                {vidage ? 'Lecture en cours…' : '↻ Essayer de les lire maintenant'}
+                {vidage ? 'Lecture en cours… garde l\'app ouverte' : '↻ Les lire maintenant'}
               </button>
             )}
           </div>
@@ -232,7 +217,8 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
                 Essaie différentes distances : tout le rayon, une ou deux étagères, quelques étiquettes.</>
               )}
             </div>
-            <Bouton onClick={prendrePhoto}>📷 Prendre une photo</Bouton>
+            {onRafale && !article && <Bouton onClick={onRafale}>📸 Rafale — plusieurs photos d'affilée</Bouton>}
+            <Bouton plein={!(onRafale && !article)} onClick={prendrePhoto}>📷 Prendre une photo{onRafale && !article ? ' et la lire tout de suite' : ''}</Bouton>
             <Bouton plein={false} couleur={T.texteDoux} onClick={choisirPhoto}>🖼️ Choisir une photo déjà prise</Bouton>
           </>
         )}

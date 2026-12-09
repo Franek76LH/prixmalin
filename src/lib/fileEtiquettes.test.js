@@ -89,3 +89,28 @@ describe('messageVidage', () => {
     expect(messageVidage({ lues: 3, restantes: 2 })).toBe("✓ 3 photos d'étiquettes lues · 2 encore en attente");
   });
 });
+
+describe('photos prises en rafale (chantier 272)', () => {
+  it('ne sont pas lues toutes seules pendant les courses, les autres si', async () => {
+    const file = creerFileEtiquettes(stockageMemoire());
+    await file.ajouter(photo(1), 1000, { differee: true });
+    await file.ajouter(photo(2), 2000);
+    await file.ajouter(photo(3), 3000, { differee: true });
+    expect(await file.compter()).toBe(3);
+    expect(await file.compterDifferees()).toBe(2);
+    const lire = vi.fn(async (args) => ({ verdict: 'ok', n: args.mesures.n }));
+    const bilan = await file.vider({ lire, inclureDifferees: false });
+    expect(bilan).toMatchObject({ lues: 1, restantes: 2 });
+    expect(lire).toHaveBeenCalledTimes(1);
+    expect(lire.mock.calls[0][0].mesures.n).toBe(2);
+  });
+  it('sont lues dans l\'ordre quand on le demande', async () => {
+    const file = creerFileEtiquettes(stockageMemoire());
+    await file.ajouter(photo(1), 1000, { differee: true });
+    await file.ajouter(photo(2), 2000, { differee: true });
+    const vues = [];
+    const bilan = await file.vider({ lire: async (a) => ({ verdict: 'ok', n: a.mesures.n }), surLecture: (lu) => vues.push(lu.n) });
+    expect(bilan).toMatchObject({ lues: 2, restantes: 0 });
+    expect(vues).toEqual([1, 2]);
+  });
+});

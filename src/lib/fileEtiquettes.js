@@ -74,13 +74,17 @@ export function stockageNavigateur(nom = 'prixmalin_etiquettes_v1') {
 export function creerFileEtiquettes(stockage = stockageMemoire()) {
   let videEnCours = null;
   const file = {
-    async ajouter(args, maintenant = Date.now()) {
-      const entree = { id: `${maintenant}-${Math.random().toString(36).slice(2, 8)}`, cree_le: maintenant, essais: 0, args };
+    // Chantier 272 — `differee` : photo prise en rafale. Elle n'est PAS lue
+    // toute seule pendant les courses (batterie, attente) : seulement quand on
+    // le demande, ou une fois les courses finies.
+    async ajouter(args, maintenant = Date.now(), { differee = false } = {}) {
+      const entree = { id: `${maintenant}-${Math.random().toString(36).slice(2, 8)}`, cree_le: maintenant, essais: 0, args, ...(differee ? { differee: true } : {}) };
       await stockage.poser(entree);
       return entree;
     },
     lister: () => stockage.tous(),
     async compter() { return (await stockage.tous()).length; },
+    async compterDifferees() { return (await stockage.tous()).filter(e => e.differee).length; },
 
     // Lit les photos en attente, de la plus ancienne à la plus récente.
     //  - lue : retirée de la file ;
@@ -90,12 +94,12 @@ export function creerFileEtiquettes(stockage = stockageMemoire()) {
     //    la photo est abandonnée après ESSAIS_MAX refus (elle ne bloque jamais
     //    les autres).
     // Un seul vidage à la fois : un second appel attend le premier.
-    vider({ lire, delaiMs = DELAI_LECTURE_MS, surLecture = null } = {}) {
+    vider({ lire, delaiMs = DELAI_LECTURE_MS, surLecture = null, inclureDifferees = true } = {}) {
       if (videEnCours) return videEnCours;
       videEnCours = (async () => {
         const bilan = { lues: 0, refusees: 0, abandonnees: 0, restantes: 0, reseau: true };
         try {
-          const attente = await stockage.tous();
+          const attente = (await stockage.tous()).filter(e => inclureDifferees || !e.differee);
           for (const e of attente) {
             let lu;
             try { lu = await avecDelai(lire(e.args), delaiMs); }
