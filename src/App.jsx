@@ -101,6 +101,7 @@ import ChoixScan from "./components/v2/ChoixScan";
 import EssaiEtiquettesSheet from "./components/EssaiEtiquettesSheet";
 import RafaleEtiquettesSheet from "./components/RafaleEtiquettesSheet";
 import { messageFinRafale } from "./lib/rafaleEtiquettes";
+import { termeSansQuantite } from "./lib/termeRecherche";
 import { lirePhotoFine } from "./lib/lirePhotoFine";
 import { bilanFin } from "./lib/lectureFine";
 import { creerFileEtiquettes, stockageNavigateur, messageVidage } from "./lib/fileEtiquettes";
@@ -5130,7 +5131,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       // garder la forme attendue par l'affichage et la navigation.
       const COLS = 'id, nom_reference, famille, sous_famille, sous_categorie_id, sous_categories(id, nom, categorie_id, categories(id, nom, slug, icone))';
       const { data: matches, error: errRpc } = await supabase
-        .rpc('rechercher_produits_catalogue_v2', { p_terme: q });
+        .rpc('rechercher_produits_catalogue_v3', { p_terme: termeSansQuantite(q) });
       if (mySeq !== searchSeq.current) return; // réponse obsolète, ignorée
       if (errRpc) { setSearchError("Recherche impossible."); setSearching(false); return; }
       const ids = (matches || []).map(m => m.produit_id);
@@ -5149,7 +5150,11 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
       // membresParFiche). Aucun regroupement de famille en recherche.
       // Ex. « penne » ne remonte que les penne ; « pâtes » (nom de famille) remonte
       // toutes les fiches de famille « Pâtes » car elles matchent le terme.
-      const parId = new Map((data || []).map(p => [p.id, p]));
+      // Chantier 274 — recherche façon drive : la base dit quelles fiches sont
+      // DANS le rayon désigné par le mot tapé (« pâtes » -> tout le rayon Pâtes,
+      // les plus relevées d'abord) ; l'écran les met en tête.
+      const drapeaux = new Map((matches || []).map(m => [m.produit_id, m]));
+      const parId = new Map((data || []).map(p => [p.id, { ...p, dans_rayon: drapeaux.get(p.id)?.dans_rayon === true, popularite: drapeaux.get(p.id)?.popularite ?? 0 }]));
       setPrixRecherche([]);
       setTypeOuvert(null);
       setRequeteResultats(q);
@@ -8566,7 +8571,7 @@ function MicroLienSheet({ element, onClose, onResolu, onIntrouvable }) {
     try {
       const COLS = 'id, nom_reference, famille, sous_famille, sous_categorie_id, sous_categories(id, nom, categorie_id, categories(id, nom, slug, icone))';
       const { data: matches, error: errRpc } = await supabase
-        .rpc('rechercher_produits_catalogue_v2', { p_terme: q });
+        .rpc('rechercher_produits_catalogue_v3', { p_terme: q });
       if (mySeq !== seq.current) return;
       if (errRpc) { setSearchErr("Recherche impossible."); setSearching(false); return; }
       const ids = (matches || []).map(m => m.produit_id);
@@ -8751,7 +8756,7 @@ function MicroTab({ onAdd, setTab, onTaper = null, achats = null, achatsVariante
   useEffect(() => { memoireRef.current = memoire; }, [memoire]);
   const lierAutomatiquement = useCallback(async (elements) => {
     const chercher = async (terme) => {
-      const { data, error } = await supabase.rpc('rechercher_produits_catalogue_v2', { p_terme: terme });
+      const { data, error } = await supabase.rpc('rechercher_produits_catalogue_v3', { p_terme: terme });
       if (error) throw error;
       return data || [];
     };
@@ -12308,7 +12313,7 @@ export default function App() {
   // texte libre ; relier = updateItem avec le produit choisi (toutes marques,
   // tous formats), c'est-à-dire exactement ce que fait la fiche du Catalogue.
   const chercherFichesCatalogue = useCallback(async (terme) => {
-    const { data, error } = await supabase.rpc('rechercher_produits_catalogue_v2', { p_terme: terme });
+    const { data, error } = await supabase.rpc('rechercher_produits_catalogue_v3', { p_terme: terme });
     if (error) throw error;
     return data || [];
   }, []);

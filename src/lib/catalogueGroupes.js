@@ -183,6 +183,16 @@ export function classerGroupes(groupes, requete) {
     rang: Math.min(...g.membres.map(m => rangFiche(m, requete))),
     rangBase: rangFiche(g.base, requete),
   }));
+  // Chantier 274 — façon drive : quand le mot tapé désigne un RAYON (la base le
+  // dit, fiche par fiche : `dans_rayon`), tout le rayon passe en tête, dans
+  // l'ordre de la base (les plus relevés d'abord). « pâtes » -> penne,
+  // coquillettes, spaghetti… avant « Pâte à pizza ».
+  const duRayon = avecRang.filter(x => x.g.membres.some(m => m?.dans_rayon === true));
+  if (duRayon.length > 0) {
+    const ids = new Set(duRayon);
+    const autres = avecRang.filter(x => !ids.has(x));
+    return { directs: duRayon.map(x => x.g), proches: autres.map(x => x.g) };
+  }
   const directs = avecRang.filter(x => x.rang < 2)
     .sort((a, b) => Math.min(a.rangBase, a.rang + 0.25) - Math.min(b.rangBase, b.rang + 0.25) || a.index - b.index).map(x => x.g);
   const proches = avecRang.filter(x => x.rang >= 2).map(x => x.g);

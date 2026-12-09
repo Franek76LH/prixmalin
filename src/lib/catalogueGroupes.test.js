@@ -325,3 +325,23 @@ describe('recherche « pâtes » : les pâtes avant les pâtés (retour de Fran�
     expect(contenuDuLieu(null)).toBe('');
   });
 });
+
+describe('chantier 274 — recherche façon drive', () => {
+  it('quand le mot tapé désigne un rayon, tout le rayon passe en tête, dans l\'ordre de la base', () => {
+    const groupes = regrouperFiches([
+      { ...fiche(1, 'Penne rigate', 'sc-pates'), dans_rayon: true },
+      { ...fiche(2, 'Coquillettes', 'sc-pates'), dans_rayon: true },
+      { ...fiche(3, 'Pâtes chinoises', 'sc-pates'), dans_rayon: true },
+      fiche(4, 'Pâte à pizza précuite', 'sc-traiteur'),
+      fiche(5, 'Pâté de campagne', 'sc-charcut'),
+    ]);
+    const { directs, proches } = classerGroupes(groupes, 'pâtes');
+    expect(directs.map(g => g.base.id)).toEqual([1, 2, 3]);
+    expect(proches.map(g => g.base.id)).toEqual([4, 5]);
+  });
+  it('sans rayon désigné : le classement habituel', () => {
+    const groupes = regrouperFiches([fiche(1, 'Spaghetti complets', 'sc-pates'), fiche(2, 'Spaghetti', 'sc-pates')]);
+    const { directs } = classerGroupes(groupes, 'spaghetti');
+    expect(directs.length).toBeGreaterThan(0);
+  });
+});
