@@ -6,6 +6,17 @@
 import { planFin, fusionnerLectures } from './lectureFine';
 import { chargerImage, decouperSource, decouperRects } from './preparerPhotoEtiquettes';
 
+// Lecture en détail EN PAUSE depuis le 09/12 (15 centimes par photo sans lire
+// le prix au kilo) : une photo gardée entière est lue comme une photo
+// ordinaire, en 4 quarts, au tarif habituel.
+export async function lirePhotoSimple({ photo, magasinId = null, mesures = null }, invoquer, { charger = chargerImage, quarts = decouperSource } = {}) {
+  const img = await charger(photo);
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const lu = await invoquer({ images: quarts(img, w, h), magasinId, mesures: { ...(mesures || {}), largeur: w, hauteur: h } });
+  if (lu?.error) throw new Error(lu.error);
+  return lu;
+}
+
 export async function lirePhotoFine({ photo, magasinId = null, mesures = null }, invoquer, { paralleles = 3, charger = chargerImage, quarts = decouperSource, tuiles = decouperRects } = {}) {
   const debut = Date.now();
   const img = await charger(photo);

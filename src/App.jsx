@@ -102,7 +102,7 @@ import EssaiEtiquettesSheet from "./components/EssaiEtiquettesSheet";
 import RafaleEtiquettesSheet from "./components/RafaleEtiquettesSheet";
 import { messageFinRafale } from "./lib/rafaleEtiquettes";
 import { termeSansQuantite } from "./lib/termeRecherche";
-import { lirePhotoFine } from "./lib/lirePhotoFine";
+import { lirePhotoSimple } from "./lib/lirePhotoFine";
 import { bilanFin } from "./lib/lectureFine";
 import { creerFileEtiquettes, stockageNavigateur, messageVidage } from "./lib/fileEtiquettes";
 import { rapprocherEtiquettes, chargerIndices as chargerIndicesEtiquettes } from "./lib/rapprochementEtiquettes";
@@ -10671,9 +10671,15 @@ export default function App() {
       if (error) throw error;
       return data;
     };
-    // Chantier 273 — une photo gardée entière (rafale, pellicule) est lue
-    // finement : quarts + tuiles en taille réelle, fusionnés.
-    const lire = (corps) => (corps?.photo ? lirePhotoFine(corps, invoquer) : invoquer(corps));
+    // Chantier 273 — lecture en détail EN PAUSE (essai du 09/12 : 15 centimes
+    // la photo sans lire le prix au kilo). Une photo de rafale est lue au tarif
+    // habituel (4 quarts). Les photos du lot d'essai « pellicule » restées en
+    // file sont retirées sans être lues : elles ne coûtent rien.
+    const lire = (corps) => {
+      if (!corps?.photo) return invoquer(corps);
+      if (corps.mesures?.source === 'pellicule') return Promise.resolve({ verdict: 'pas_d_etiquette', etiquettes_visibles: 0, etiquettes: [] });
+      return lirePhotoSimple(corps, invoquer);
+    };
     const viderFile = async ({ inclureDifferees = true } = {}) => {
       let lus = 0, complets = 0;
       const bilan = await fileEtiquettes.vider({ lire, inclureDifferees, delaiMs: 240000, surLecture: (lu) => { const b = bilanFin(lu); lus += b.lus; complets += b.complets; } });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { lirePhotoFine } from './lirePhotoFine';
+import { lirePhotoFine, lirePhotoSimple } from './lirePhotoFine';
 
 const outils = (w, h) => ({ charger: async () => ({ naturalWidth: w, naturalHeight: h }), quarts: () => ['q1', 'q2', 'q3', 'q4'], tuiles: (_img, bande) => bande.map(t => `t${t.x}-${t.y}`) });
 const etiq = (libelle, prix, plus = {}) => ({ libelle, prix, marque: null, format: null, prix_unite: null, unite: null, code_barres: null, promo: null, certain: true, controle: 'impossible', ...plus });
@@ -34,5 +34,18 @@ describe('lecture fine d\'une photo entière', () => {
     const invoquer = vi.fn(async () => ({ verdict: 'ok', etiquettes: [] }));
     await lirePhotoFine({ photo: {} }, invoquer, outils(1200, 800));
     expect(invoquer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('lecture simple d\'une photo entière (lecture en détail en pause)', () => {
+  it('un seul appel, 4 quarts, sans lot ni mode fin', async () => {
+    const invoquer = vi.fn(async () => ({ verdict: 'ok', etiquettes: [] }));
+    await lirePhotoSimple({ photo: {}, magasinId: 'm1', mesures: { source: 'rafale' } }, invoquer, outils(3024, 4032));
+    expect(invoquer).toHaveBeenCalledTimes(1);
+    const corps = invoquer.mock.calls[0][0];
+    expect(corps.images).toHaveLength(4);
+    expect(corps.mode).toBeUndefined();
+    expect(corps.mesures.lot).toBeUndefined();
+    expect(corps.mesures).toMatchObject({ source: 'rafale', largeur: 3024 });
   });
 });

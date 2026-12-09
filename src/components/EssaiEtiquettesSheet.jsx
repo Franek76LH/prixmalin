@@ -211,7 +211,7 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
             {luesEnFond > 0 && <div>✓ {luesEnFond} photo{luesEnFond > 1 ? 's' : ''} lue{luesEnFond > 1 ? 's' : ''} pendant que tu continuais.</div>}
             {enAttente > 0 && deps.viderFile && (
               <button onClick={lireMaintenant} disabled={vidage} style={{ marginTop: 6, border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontFamily: T.police, fontWeight: 900, fontSize: 13, color: T.rouge, textDecoration: 'underline' }}>
-                {vidage ? 'Lecture en détail en cours (environ 30 secondes par photo)… garde l\'app ouverte' : '↻ Les lire maintenant'}
+                {vidage ? 'Lecture en cours… garde l\'app ouverte' : '↻ Les lire maintenant'}
               </button>
             )}
           </div>
@@ -230,7 +230,6 @@ export default function EssaiEtiquettesSheet({ magasin = null, article = null, d
             {onRafale && !article && <Bouton onClick={onRafale}>📸 Rafale — plusieurs photos d'affilée</Bouton>}
             <Bouton plein={!(onRafale && !article)} onClick={prendrePhoto}>📷 Prendre une photo{onRafale && !article ? ' et la lire tout de suite' : ''}</Bouton>
             <Bouton plein={false} couleur={T.texteDoux} onClick={choisirPhoto}>🖼️ Choisir une photo déjà prise</Bouton>
-            {deps.file && deps.viderFile && !article && <Bouton plein={false} couleur={T.texteDoux} onClick={() => refPlusieurs.current?.click()}>🗂️ Lire en détail plusieurs photos déjà prises</Bouton>}
           </>
         )}
 
