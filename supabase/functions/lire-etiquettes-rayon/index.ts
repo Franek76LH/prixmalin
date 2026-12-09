@@ -32,6 +32,10 @@ serve(async (req) => {
   try {
     // deno-lint-ignore no-explicit-any
     const corps: any = await req.json();
+    // Chantier 273 (09/12, 20h40) — lecture en détail EN PAUSE : l'essai a montré
+    // qu'elle coûte ~20 centimes par photo sans lire la petite colonne. Refus
+    // AVANT tout appel payant (les photos en attente sur le téléphone ne coûtent rien).
+    if (corps?.mode === "fin" || corps?.mesures?.lot) return json({ error: "Lecture en détail en pause" }, 400);
     const images = imagesDuCorps(corps);
     const lecture = await lireRayon({ images, apiKey: Deno.env.get("OPENROUTER_API_KEY"), fetchFn: fetch, mode: corps?.mode === "fin" ? "fin" : "classique" });
 
