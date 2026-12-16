@@ -1,4 +1,5 @@
 import { lotPourVariante, lotPourOff } from './lotTicket';
+import { accorderOffAuTicket } from './formatTicketContreOff';
 // Chantier 118 — Ticket en attente + scan de code-barres depuis l'historique
 // (flux « zéro saisie »). SHADOW.
 //
@@ -465,6 +466,11 @@ export async function rechercherScanLigne({ ligne, codeBrut, deps, photoPourConn
 
   let off = {};
   try { off = (await deps.chercherOff(codePourCreation(code))) || {}; } catch { off = {}; }
+  // Chantier 279 — le format du ticket prime sur une quantité Open Food Facts
+  // qui le contredit, et le libellé du format est nettoyé. La fiche montrée et
+  // la fiche créée partent de la même version corrigée.
+  const accord = accorderOffAuTicket(off, ligne.libelle_ticket || ligne.libelle_brut);
+  off = accord.off;
   const rayon = await devinerRayonOff(off, deps);
   // Lot 2 — le rangement est DEMANDÉ ici mais pas attendu : la fiche s'affiche tout de suite.
   const rangementEnCours = demanderRangement({ off, ligne, deps });
@@ -475,7 +481,7 @@ export async function rechercherScanLigne({ ligne, codeBrut, deps, photoPourConn
   if (lot) {
     return { statut: RECHERCHE_INCONNU, ecrit: false, code, off, rayon, rayonChoisi: null, rangementEnCours, lot: { ...lot, actif: true, formatUnite: fiche.format }, fiche: { ...fiche, format: lot.libelle, lot: true } };
   }
-  return { statut: RECHERCHE_INCONNU, ecrit: false, code, off, rayon, rayonChoisi: null, rangementEnCours, fiche };
+  return { statut: RECHERCHE_INCONNU, ecrit: false, code, off, rayon, rayonChoisi: null, rangementEnCours, fiche: accord.ecart ? { ...fiche, formatDuTicket: accord.ecart } : fiche };
 }
 
 // Chantier 214 (143-B) — envoi d'une proposition au lieu d'une écriture.
