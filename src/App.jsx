@@ -106,6 +106,7 @@ import { termeSansQuantite } from "./lib/termeRecherche";
 import { lirePhotoSimple } from "./lib/lirePhotoFine";
 import { bilanFin } from "./lib/lectureFine";
 import { creerFileEtiquettes, stockageNavigateur, messageVidage } from "./lib/fileEtiquettes";
+import { envoyerPhotoRayon, lireModeEnvoi, ecrireModeEnvoi, messageFinRafaleEnvoi, messageEnvoi } from "./lib/envoiPhotosRayon";
 import { rapprocherEtiquettes, chargerIndices as chargerIndicesEtiquettes } from "./lib/rapprochementEtiquettes";
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
 import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAutoTapee";
@@ -10662,6 +10663,8 @@ export default function App() {
   // Chantier 272 — mode rafale : l'appareil reste ouvert, les photos sont
   // gardées et lues plus tard (jamais pendant la rafale ni pendant les courses).
   const [showRafaleEtiquettes, setShowRafaleEtiquettes] = useState(false);
+  // Chantier 278 — la rafale envoie les photos à l'équipe au lieu de les lire (réglage gardé).
+  const [rafaleEnvoi, setRafaleEnvoi] = useState(() => lireModeEnvoi());
   const etatRafale = useRef({ ouverte: false, courses: false });
   useEffect(() => { etatRafale.current = { ouverte: showRafaleEtiquettes, courses: !!sessionCoursesActive }; });
   // Chantier 265 — photo d'étiquette depuis un article des courses (article ou
@@ -10684,15 +10687,21 @@ export default function App() {
     // habituel (4 quarts). Les photos du lot d'essai « pellicule » restées en
     // file sont retirées sans être lues : elles ne coûtent rien.
     const lire = (corps) => {
+      // Chantier 278 — photo à envoyer à l'équipe : aucun appel à la lecture payante.
+      if (corps?.envoi) return envoyerPhotoRayon(corps);
       if (!corps?.photo) return invoquer(corps);
       if (corps.mesures?.source === 'pellicule') return Promise.resolve({ verdict: 'pas_d_etiquette', etiquettes_visibles: 0, etiquettes: [] });
       return lirePhotoSimple(corps, invoquer);
     };
     const viderFile = async ({ inclureDifferees = true } = {}) => {
-      let lus = 0, complets = 0;
-      const bilan = await fileEtiquettes.vider({ lire, inclureDifferees, delaiMs: 240000, surLecture: (lu) => { const b = bilanFin(lu); lus += b.lus; complets += b.complets; } });
-      const base = messageVidage(bilan);
-      const message = base && lus > 0 ? `${base} · ${lus} prix lus, dont ${complets} complets` : base;
+      let lus = 0, complets = 0, envoyees = 0;
+      const bilan = await fileEtiquettes.vider({ lire, inclureDifferees, delaiMs: 240000, surLecture: (lu) => {
+        if (lu?.envoyee) { envoyees += 1; return; } // chantier 278 : envoyée, pas lue
+        const b = bilanFin(lu); lus += b.lus; complets += b.complets;
+      } });
+      const base = messageVidage({ ...bilan, lues: bilan.lues - envoyees });
+      const lecture = base && lus > 0 ? `${base} · ${lus} prix lus, dont ${complets} complets` : base;
+      const message = [messageEnvoi(envoyees, lecture ? 0 : bilan.restantes), lecture].filter(Boolean).join(' · ');
       if (message) toastEtiquettes.current?.(message);
       return bilan;
     };
@@ -12745,13 +12754,17 @@ export default function App() {
           <RafaleEtiquettesSheet
             magasin={sessionCoursesAccessible && sessionCoursesActive ? (sessionCoursesActive.magasin ?? null) : null}
             deps={depsEssaiEtiquettes}
+            envoi={rafaleEnvoi}
+            onChangerEnvoi={(v) => setRafaleEnvoi(ecrireModeEnvoi(v))}
             onPhotoParPhoto={() => { setShowRafaleEtiquettes(false); setShowEssaiEtiquettes(true); }}
             onFermer={(n) => {
               setShowRafaleEtiquettes(false);
               const enCourses = !!(sessionCoursesAccessible && sessionCoursesActive);
-              const message = messageFinRafale(n, enCourses);
+              const message = rafaleEnvoi ? messageFinRafaleEnvoi(n) : messageFinRafale(n, enCourses);
               if (message) showAppToast(message);
-              if (n > 0 && !enCourses) depsEssaiEtiquettes.viderFile().catch(e => console.error("File des étiquettes :", e));
+              // Envoi : les photos partent tout de suite, même pendant les courses
+              // (les photos « à lire » gardées avant restent pour la fin des courses).
+              if (n > 0 && (rafaleEnvoi || !enCourses)) depsEssaiEtiquettes.viderFile({ inclureDifferees: !enCourses }).catch(e => console.error("File des étiquettes :", e));
             }}
           />
         )}

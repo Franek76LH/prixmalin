@@ -9,10 +9,13 @@ import { useEffect, useRef, useState } from 'react';
 import { T } from './v2/theme';
 import { reglagesAppareil, verdictRafale, texteCompteur, finesse, messageAppareilRefuse, DUREE_VERDICT_MS } from '../lib/rafaleEtiquettes';
 import { mesurerSource, canevasVersBlob } from '../lib/preparerPhotoEtiquettes';
+import { nomPhotoRayon } from '../lib/envoiPhotosRayon';
 
 const ouvrirParDefaut = () => navigator.mediaDevices.getUserMedia(reglagesAppareil());
 
-export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoParPhoto = null, onFermer }) {
+// Chantier 278 — `envoi` : les photos partent à l'équipe (espace privé) au lieu
+// d'être lues par la fonction payante ; `onChangerEnvoi` affiche le réglage.
+export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoParPhoto = null, onFermer, envoi = false, onChangerEnvoi = null }) {
   const [etat, setEtat] = useState('ouverture'); // ouverture | pret | traitement | verdict | refus | panne
   const [verdict, setVerdict] = useState(null);
   const [gardees, setGardees] = useState(0);
@@ -63,7 +66,12 @@ export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoPar
       // finement au moment de la lecture (petite colonne des étiquettes).
       const photo = await (deps.versPhoto || canevasVersBlob)(prise.canevas);
       const mesures = { ...prise.mesures, source: 'rafale', finesse: finesse(prise.l, prise.h) };
-      await deps.file.ajouter({ photo, magasinId: magasin?.magasin_id ?? null, mesures }, Date.now(), { differee: true });
+      // Chantier 278 — photo à ENVOYER : nom fixé maintenant ; elle part dès que
+      // le réseau le permet (pas « différée » : un envoi ne coûte rien).
+      const args = envoi
+        ? { photo, magasinId: magasin?.magasin_id ?? null, mesures, envoi: true, nom: nomPhotoRayon() }
+        : { photo, magasinId: magasin?.magasin_id ?? null, mesures };
+      await deps.file.ajouter(args, Date.now(), { differee: !envoi });
       refGardees.current += 1;
       if (!monte.current) return;
       setSouci(null); setGardees(refGardees.current);
@@ -101,6 +109,11 @@ export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoPar
     <div role="dialog" aria-label="Rafale d'étiquettes" style={{ position: 'fixed', inset: 0, background: '#000', zIndex: 320, display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(10px + env(safe-area-inset-top, 0px)) 14px 10px' }}>
         <div style={{ ...texte, fontWeight: 900, fontSize: 16 }} aria-live="polite">📥 {texteCompteur(gardees)}</div>
+        {onChangerEnvoi && (
+          <button onClick={() => onChangerEnvoi(!envoi)} aria-pressed={envoi} style={{ ...texte, border: '1.5px solid rgba(255,255,255,0.7)', background: envoi ? '#19A34A' : 'transparent', borderRadius: 999, padding: '7px 12px', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
+            {envoi ? '📤 Envoi à l\'équipe : oui' : '📤 Envoi à l\'équipe : non'}
+          </button>
+        )}
       </div>
 
       <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
@@ -136,7 +149,7 @@ export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoPar
       <div style={{ padding: '12px 14px calc(18px + env(safe-area-inset-bottom, 0px))', textAlign: 'center' }}>
         {souci && <div style={{ ...texte, fontSize: 13, fontWeight: 800, color: '#FFD27A', marginBottom: 8 }}>{souci}</div>}
         <button onClick={declencher} disabled={etat !== 'pret'} aria-label="Prendre la photo" style={rond} />
-        <div style={{ ...texte, fontSize: 12, opacity: 0.8, marginTop: 6 }}>Rien n'est lu maintenant : les photos sont gardées sur ton téléphone{magasin?.nom ? ` · ${magasin.nom}` : ''}.</div>
+        <div style={{ ...texte, fontSize: 12, opacity: 0.8, marginTop: 6 }}>{envoi ? "Rien n'est lu automatiquement : les photos partent à l'équipe PrixMalin" : "Rien n'est lu maintenant : les photos sont gardées sur ton téléphone"}{magasin?.nom ? ` · ${magasin.nom}` : ''}.</div>
         {/* Retour de François (09/12) : bouton de fin en bas, au milieu, bien visible. */}
         <button onClick={terminer} style={{ display: 'block', width: '100%', maxWidth: 340, margin: '10px auto 0', border: 'none', background: '#19A34A', color: '#fff', borderRadius: 16, padding: '14px 18px', fontFamily: T.police, fontWeight: 900, fontSize: 17, cursor: 'pointer' }}>
           ✓ Terminé{gardees > 0 ? ` — ${texteCompteur(gardees)}` : ''}
