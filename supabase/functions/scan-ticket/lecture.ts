@@ -55,6 +55,16 @@ export const VERSION_LECTURE = "articles-peses";
 export const CONSIGNE_MOT_ENTIER = `
 UN MOT N'EST PAS L'ABRÉVIATION D'UN AUTRE (v18, 26/11) : ne développe une abréviation que si c'est un vrai raccourci (lettres retirées : "LT" -> lait, "ECR" -> écrémé). Un mot ENTIER qui ressemble au début d'un autre mot n'en est pas l'abréviation : "JUST" n'est PAS "jus". Les mots d'un nom de marque ou de gamme ne décrivent pas le produit. Exemple ANCRÉ : "JUST FOUR CLASSI" = frites surgelées « Juste au four » classiques, JAMAIS un jus de fruits. Si tu ne reconnais pas le produit derrière un nom de gamme, laisse "name" vide/brut et mets confiance="faible".`;
 
+// ── Téléphone du magasin (chantier 277, 16/12) ─────────────────────────────
+// Sert à reconnaître le magasin quand le ticket n'imprime pas d'adresse
+// (« Carrefour AIX BIENVENUE », TEL 04.42.16.91.79). Deux morceaux : la ligne
+// de l'exemple JSON et la règle. Exportés pour que les tests d'empreinte
+// puissent les retirer avant de comparer au texte d'origine.
+export const CHAMP_TELEPHONE = `  "telephone": "numéro de téléphone du magasin imprimé sur le ticket, sinon chaîne vide",
+`;
+export const CONSIGNE_TELEPHONE = `- "telephone" : le numéro de téléphone DU MAGASIN, imprimé en haut du ticket près de son nom (souvent après "TEL", "TÉL", "Tél."), recopié chiffre par chiffre tel qu'il est imprimé. Ce n'est NI un SIRET, NI un numéro de TVA, NI un numéro de carte, de caisse ou de ticket, NI le numéro d'un service client national. S'il n'y a pas de numéro de téléphone, ou si un chiffre n'est pas lisible : chaîne vide "". Ne le complète jamais, ne le devine jamais.
+`;
+
 export const CONSIGNES_ANTI_INVENTION = `
 NE JAMAIS INVENTER DE LIGNE (aussi grave qu'en oublier une) :
 - Chaque objet de "products" correspond à UNE ligne article RÉELLEMENT IMPRIMÉE et LISIBLE sur l'image. N'ajoute JAMAIS un article que tu ne vois pas écrit, même s'il te paraît probable pour ce type de magasin (pain, viennoiserie, boisson…), et jamais pour « compléter » un total.
@@ -77,7 +87,7 @@ Exemple : "CARTE 7,28" est un paiement par carte bancaire, PAS un produit.
 ADRESSE ET DATE — RECOPIÉES, JAMAIS DEVINÉES :
 - "address" : uniquement l'adresse IMPRIMÉE sur le ticket, recopiée telle quelle. Ne la complète JAMAIS avec ce que tu sais ou supposes du magasin ou de l'enseigne : aucune rue, aucun code postal, aucune ville déduits. Si aucune adresse n'est imprimée lisiblement : chaîne vide "".
 - "address" ne contient QUE le numéro, la rue, le code postal et la ville DU MAGASIN : l'adresse imprimée juste sous le nom du magasin, en haut du ticket. N'y mets JAMAIS le nom ou le numéro du magasin ("MAGASIN …", "N°…"), ni l'adresse de la société exploitante ou du siège (bloc qui suit une raison sociale, "SAS", "SARL", "EXPLOITATION", ou accompagné du SIRET / de la TVA intracommunautaire).
-- "date" : uniquement la date IMPRIMÉE du passage en caisse (voir la règle DATE). Si elle n'est pas lisible telle quelle : null. N'utilise jamais la date du jour ni une date supposée.${CONSIGNE_MOT_ENTIER}`;
+${CONSIGNE_TELEPHONE}- "date" : uniquement la date IMPRIMÉE du passage en caisse (voir la règle DATE). Si elle n'est pas lisible telle quelle : null. N'utilise jamais la date du jour ni une date supposée.${CONSIGNE_MOT_ENTIER}`;
 
 // ── Remise imprimée sous un article — TOUS les scans (chantier 148, 18/11) ──
 // Constat sur le ticket Carrefour de François (18/11, scan photo) : le lecteur
@@ -167,7 +177,7 @@ export function construirePromptTicket({
   "store": "nom du magasin",
   "date": "YYYY-MM-DD",
   "address": "adresse complète du magasin si présente sur le ticket (numéro, rue, code postal, ville), sinon chaîne vide",
-  "total_ticket": 0.00,
+${CHAMP_TELEPHONE}  "total_ticket": 0.00,
   "nombre_articles": 0,
   "total_remises": 0.00,
   "products": [

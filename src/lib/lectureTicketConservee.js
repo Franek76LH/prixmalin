@@ -20,7 +20,7 @@ export const TAILLE_MAX_LECTURE = 60000;
 
 // Champs de la lecture qu'on conserve. Liste fermée : rien d'autre ne part en
 // base, même si le lecteur renvoie un jour autre chose.
-const CHAMPS = ['store', 'address', 'date', 'total_ticket', 'nombre_articles', 'total_remises',
+const CHAMPS = ['store', 'address', 'telephone', 'date', 'total_ticket', 'nombre_articles', 'total_remises',
   'captures_peut_etre_incompletes'];
 const CHAMPS_LIGNE = ['brand', 'name', 'libelle_ticket', 'confiance', 'format', 'quantite_nette', 'unite_quantite',
   'nombre_unites', 'qty', 'unit_price', 'price', 'total', 'remise', 'libelle_remise',

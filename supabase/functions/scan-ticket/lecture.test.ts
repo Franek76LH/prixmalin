@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  construirePromptTicket, construireCorpsOpenRouter, CONSIGNES_ANTI_INVENTION, CONSIGNE_MOT_ENTIER, FOURNISSEUR, MODELE, MODELES_LECTURE,
+  construirePromptTicket, construireCorpsOpenRouter, CONSIGNES_ANTI_INVENTION, CONSIGNE_MOT_ENTIER, CHAMP_TELEPHONE, CONSIGNE_TELEPHONE, FOURNISSEUR, MODELE, MODELES_LECTURE,
   dimensionsJpeg, infosImages, lireImagesRequete, lireTicket,
   CONSIGNE_REMISE_DE_LIGNE, CONSIGNE_LIBELLE_REMISE_IMPORT, normaliserRemisesDeLigne, VERSION_LECTURE, CONSIGNE_ARTICLES_AVEC_REMISE,
   CONSIGNE_ARTICLE_PESE, normaliserArticlesPeses,
@@ -268,7 +268,8 @@ describe('verifierOrientation — deux questions en ordres opposés', () => {
 // texte envoyé pour un scan photo a changé, et ce n'était pas voulu.
 describe('import de ticket (chantier 120) — sans effet sur le scan photo', () => {
   // v18 : la consigne « mot entier » est le seul ajout voulu depuis ; on la retire avant de comparer.
-  const empreinte = (t: string) => createHash('sha256').update(t.replace(CONSIGNE_MOT_ENTIER, '')).digest('hex');
+  // chantier 277 : la ligne « telephone » de l'exemple et sa règle sont le second ajout voulu ; retirées de même.
+  const empreinte = (t: string) => createHash('sha256').update(t.replace(CONSIGNE_MOT_ENTIER, '').replace(CHAMP_TELEPHONE, '').replace(CONSIGNE_TELEPHONE, '')).digest('hex');
   const refs = [{ nom: 'Lait demi-écrémé', categorie: 'Crèmerie' }, { nom: 'Pâtes', categorie: 'Épicerie' }];
 
   it('scan photo, consigne de remise retirée : texte identique au caractère près à celui du chantier 121', () => {
@@ -279,7 +280,7 @@ describe('import de ticket (chantier 120) — sans effet sur le scan photo', () 
     const corps = construireCorpsOpenRouter({ images: ['AAAA'], isMulti: false, refProducts: refs });
     const texte = corps.messages[0].content.at(-1).text as string;
     expect(texte.split(CONSIGNE_REMISE_DE_LIGNE)).toHaveLength(2);
-    corps.messages[0].content.at(-1).text = texte.replace(CONSIGNE_REMISE_DE_LIGNE, '').replace(CONSIGNE_ARTICLES_AVEC_REMISE, '').replace(CONSIGNE_ARTICLE_PESE, '').replace(CONSIGNE_MOT_ENTIER, '');
+    corps.messages[0].content.at(-1).text = texte.replace(CONSIGNE_REMISE_DE_LIGNE, '').replace(CONSIGNE_ARTICLES_AVEC_REMISE, '').replace(CONSIGNE_ARTICLE_PESE, '').replace(CONSIGNE_MOT_ENTIER, '').replace(CHAMP_TELEPHONE, '').replace(CONSIGNE_TELEPHONE, '');
     // Chantier 237 — seuls le nom du modèle et la liste des modèles de secours
     // changent : en les remettant comme avant, le corps est identique à l'octet.
     expect(corps.models).toEqual(MODELES_LECTURE);
@@ -472,5 +473,23 @@ describe('chantier 260 — article pesé : poids et prix au kilo imprimés', () 
     // deno-lint-ignore no-explicit-any
     const r: any = await lireTicket({ corps: { imageBase64: 'AAAA' }, apiKey: 'k', fetchFn: vi.fn(async () => reponseOpenRouter(lu)) as unknown as typeof fetch, journal });
     expect(r.products[0]).toMatchObject({ poids_kg: 0.276, prix_kg: 1.99 });
+  });
+});
+
+// Chantier 277 — le lecteur relève le téléphone du magasin (reconnaissance du
+// magasin quand le ticket n'imprime pas d'adresse).
+describe('téléphone du magasin (chantier 277)', () => {
+  it('le champ et sa règle sont dans la consigne de tous les scans, une seule fois', () => {
+    for (const args of [{ nbImages: 1, isMulti: false }, { nbImages: 3, isMulti: true }]) {
+      const t = construirePromptTicket(args);
+      expect(t.split(CHAMP_TELEPHONE).length).toBe(2);
+      expect(t.split(CONSIGNE_TELEPHONE).length).toBe(2);
+    }
+  });
+  it('recopié, jamais deviné : vide si absent ou si un chiffre est illisible', () => {
+    expect(CONSIGNE_TELEPHONE).toMatch(/chiffre par chiffre/);
+    expect(CONSIGNE_TELEPHONE).toMatch(/chaîne vide ""/);
+    expect(CONSIGNE_TELEPHONE).toMatch(/ne le devine jamais/);
+    expect(CONSIGNE_TELEPHONE).toMatch(/NI un SIRET/);
   });
 });

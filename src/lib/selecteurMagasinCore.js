@@ -87,11 +87,16 @@ export function formaterAdresseMagasin(m) {
 
 export async function chargerMagasinsCoreActifs() {
   try {
-    const { data, error } = await supabase
-      .from('magasins')
-      .select('id, nom, adresse, code_postal, ville, latitude, longitude, enseigne_id, enseignes(nom, slug)')
-      .eq('statut', 'actif')
-      .order('nom');
+    const COLONNES = 'id, nom, adresse, code_postal, ville, latitude, longitude, enseigne_id, enseignes(nom, slug)';
+    const lire = (colonnes) => supabase.from('magasins').select(colonnes).eq('statut', 'actif').order('nom');
+    // Chantier 277 — avec les numéros de téléphone (fiche + numéros appris sur
+    // les tickets). Si cette lecture échoue (table absente, droit manquant), on
+    // relit comme avant : le sélecteur ne doit jamais se vider pour ça.
+    let { data, error } = await lire(`${COLONNES}, telephone, telephones_magasin(telephone)`);
+    if (error) {
+      console.error('[C277] magasins avec téléphones — repli sans', error);
+      ({ data, error } = await lire(COLONNES));
+    }
     if (error) { console.error('[C97] chargement magasins Core', error); return []; }
     return data || [];
   } catch (e) {

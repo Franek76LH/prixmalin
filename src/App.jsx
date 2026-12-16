@@ -82,6 +82,7 @@ import VerificationTicket from "./components/v2/VerificationTicket";
 import { archiveDejaPresente, totalPayeTicket } from "./lib/ticketsCore";
 import { merciApresScan } from "./lib/communauteCore";
 import { conserverLectureApresImport } from "./lib/lectureTicketConservee";
+import { magasinParTelephone, memoriserTelephoneApresImport } from "./lib/telephoneMagasin";
 import { appliquerPeseesApresImport } from "./lib/articlesPesesTicket";
 import { enregistrerOffresApresImport } from "./lib/offresTicketCore";
 import EcranEvolutionPrix from "./components/v2/EcranEvolutionPrix";
@@ -1827,7 +1828,7 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
     } else {
       setStoreNameEdit(parsed.store || "");
       setStoreLocation(parsed.address || "");
-      await arriverEtapeMagasin(enseigne, parsed.address || null, parsed.store || null);
+      await arriverEtapeMagasin(enseigne, parsed.address || null, parsed.store || null, parsed.telephone || null);
     }
   };
 
@@ -1977,7 +1978,7 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
   // Arrivée à l'étape magasin (tous les points d'entrée du scan) : le
   // sélecteur Core se charge en parallèle, la résolution legacy silencieuse
   // (fetchKnownStores) continue pour la cohérence du circuit legacy.
-  const arriverEtapeMagasin = async (enseigne, adresse, nomOcr = null) => {
+  const arriverEtapeMagasin = async (enseigne, adresse, nomOcr = null, telephone = null) => {
     setStatus("store"); // l'étape s'affiche tout de suite, chaque chargement a son propre état
     setCarteNouveauMagasinMasquee(false); // Chantier 115 — chaque ticket repart carte visible
     const jeton = ++etapeMagasinJetonRef.current;
@@ -2010,7 +2011,11 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
     try {
       const tous = await chargementSelecteur;
       if (jeton !== etapeMagasinJetonRef.current || magasinCoreRef.current || !Array.isArray(tous)) return;
-      const reconnu = magasinReconnuPourTicket({ adresse, enseigneId: enseigneRetenue, magasins: tous });
+      // Chantier 277 — le nom et l'adresse d'abord ; s'ils ne désignent aucun
+      // magasin sûr, le téléphone imprimé sur le ticket. Un numéro absent ou
+      // mal lu ne donne rien : l'écran reste celui d'avant.
+      const reconnu = magasinReconnuPourTicket({ adresse, enseigneId: enseigneRetenue, magasins: tous })
+        || magasinParTelephone({ telephone, enseigneId: enseigneRetenue, magasins: tous });
       if (!reconnu) return;
       await choisirMagasinCore(reconnu);
       if (jeton === etapeMagasinJetonRef.current) setMagasinPreselectionne(true);
@@ -2403,6 +2408,9 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
     // Chantier 149 — on garde ce que le lecteur a lu (lignes, prix, remises), en
     // texte, pour pouvoir le régler plus tard. Pas la photo. Jamais bloquant.
     conserverLectureApresImport(ecritureCorePromise, result);
+    // Chantier 277 — le téléphone lu sur le ticket est appris pour le magasin
+    // validé : au ticket suivant, ce magasin est reconnu sans rien demander.
+    memoriserTelephoneApresImport(ecritureCorePromise, { magasinId: magasinCoreRef.current?.id || null, telephone: result?.telephone });
     // Chantier 260 — fruits et légumes dont le ticket imprime le poids et le prix
     // au kilo : prix au kilo enregistré d'office sur les lignes reconnues.
     appliquerPeseesApresImport(ecritureCorePromise, result);
@@ -2479,7 +2487,7 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
         setSelectedStore(enseigneLue);
         setStoreNameEdit(parsed?.store || "");
         setStoreLocation(parsed?.address || "");
-        await arriverEtapeMagasin(enseigneLue, parsed?.address || null, parsed?.store || null);
+        await arriverEtapeMagasin(enseigneLue, parsed?.address || null, parsed?.store || null, parsed?.telephone || null);
         return;
       }
     }
@@ -2506,7 +2514,7 @@ function ImportTicketSheet({ onClose, onImport, refProducts = [], directCamera =
       await fetchKnownStores(enseigne, adresse || null);
       goToShare(prods);
     } else {
-      await arriverEtapeMagasin(enseigne, adresse, nom || parsed?.store || null);
+      await arriverEtapeMagasin(enseigne, adresse, nom || parsed?.store || null, parsed?.telephone || null);
     }
   };
 
