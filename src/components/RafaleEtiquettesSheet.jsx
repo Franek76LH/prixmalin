@@ -110,8 +110,8 @@ export default function RafaleEtiquettesSheet({ magasin = null, deps, onPhotoPar
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(10px + env(safe-area-inset-top, 0px)) 14px 10px' }}>
         <div style={{ ...texte, fontWeight: 900, fontSize: 16 }} aria-live="polite">📥 {texteCompteur(gardees)}</div>
         {onChangerEnvoi && (
-          <button onClick={() => onChangerEnvoi(!envoi)} aria-pressed={envoi} style={{ ...texte, border: '1.5px solid rgba(255,255,255,0.7)', background: envoi ? '#19A34A' : 'transparent', borderRadius: 999, padding: '7px 12px', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
-            {envoi ? '📤 Envoi à l\'équipe : oui' : '📤 Envoi à l\'équipe : non'}
+          <button onClick={() => onChangerEnvoi(!envoi)} aria-pressed={envoi} style={{ ...texte, border: '1.5px solid rgba(255,255,255,0.7)', background: envoi ? '#19A34A' : 'transparent', borderRadius: 999, padding: '7px 12px', fontWeight: 800, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 10 }}>
+            {envoi ? '📤 Envoi équipe : oui' : '📤 Envoi équipe : non'}
           </button>
         )}
       </div>
