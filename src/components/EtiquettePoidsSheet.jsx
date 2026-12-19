@@ -180,15 +180,15 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
               {terme.trim().length < 2 && (propositions || []).map(r => (
                 <button key={r.id} onClick={() => { setProduit(r); setResultats(null); }}
                   style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 6, padding: '12px 12px', background: '#E9F9EF', border: `1.5px solid ${VERT}`, borderRadius: 10, fontFamily: F, fontWeight: 900, fontSize: 16, color: TEXTE, cursor: 'pointer' }}>
-                  {r.nom}
+                  👉 {r.nom}
                 </button>
               ))}
               <input value={terme} onChange={e => setTerme(e.target.value)} placeholder={(propositions || []).length ? 'Autre produit ? Tape son nom' : 'Tape le nom : entrecôte, carotte…'}
                 style={{ width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '10px', border: '1.5px solid #ddd', borderRadius: 10, fontFamily: F, fontSize: 15 }} />
               {(resultats || []).map(r => (
                 <button key={r.id} onClick={() => { setProduit(r); setResultats(null); }}
-                  style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 6, padding: '9px 10px', background: '#F4F7FF', border: 'none', borderRadius: 9, fontFamily: F, fontWeight: 800, fontSize: 14, color: TEXTE, cursor: 'pointer' }}>
-                  {r.nom}{r.formats ? <span style={{ fontWeight: 600, color: GRIS, fontSize: 12 }}> · {r.formats}</span> : null}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 6, padding: '12px 12px', background: '#E9F9EF', border: `1.5px solid ${VERT}`, borderRadius: 10, fontFamily: F, fontWeight: 900, fontSize: 16, color: TEXTE, cursor: 'pointer' }}>
+                  👉 {r.nom}{r.formats ? <span style={{ fontWeight: 600, color: GRIS, fontSize: 12 }}> · {r.formats}</span> : null}
                 </button>
               ))}
               {resultats && resultats.length === 0 && <div style={{ fontFamily: F, fontSize: 12, color: GRIS, marginTop: 6 }}>Aucun produit trouvé.</div>}
