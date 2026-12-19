@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  construirePromptTicket, construireCorpsOpenRouter, CONSIGNES_ANTI_INVENTION, CONSIGNE_MOT_ENTIER, CHAMP_TELEPHONE, CONSIGNE_TELEPHONE, FOURNISSEUR, MODELE, MODELES_LECTURE,
+  construirePromptTicket, construireCorpsOpenRouter, CONSIGNES_ANTI_INVENTION, CONSIGNE_MOT_ENTIER, CHAMP_TELEPHONE, CONSIGNE_TELEPHONE, CONSIGNE_NOM_FIDELE, CONSIGNE_LIEU_DIT, CONSIGNE_ECRITURE_COMPACTE, completerChampsOmis, FOURNISSEUR, MODELE, MODELES_LECTURE,
   dimensionsJpeg, infosImages, lireImagesRequete, lireTicket,
   CONSIGNE_REMISE_DE_LIGNE, CONSIGNE_LIBELLE_REMISE_IMPORT, normaliserRemisesDeLigne, VERSION_LECTURE, CONSIGNE_ARTICLES_AVEC_REMISE,
   CONSIGNE_ARTICLE_PESE, normaliserArticlesPeses,
@@ -124,7 +124,8 @@ describe('lireTicket — appel, analyse et journaux', () => {
     const j = journal();
     const fetchFn = vi.fn().mockResolvedValue(reponseOpenRouter({ store: 'UTILE', products: [{ name: 'Pain', price: 1 }] }));
     const lu = await lireTicket({ corps: { imageBase64: jpegMinimal(1500, 2000) }, apiKey: 'k', fetchFn, journal: j });
-    expect(lu).toEqual({ store: 'UTILE', products: [{ name: 'Pain', price: 1, remise: 0 }] });
+    // v24 : les champs non écrits par le lecteur sont remis (prix unitaire, quantité, total…)
+    expect(lu).toEqual({ store: 'UTILE', products: [{ brand: '', name: 'Pain', format: '', quantite_nette: null, unite_quantite: null, nombre_unites: null, confiance: 'faible', qty: 1, unit_price: 1, price: 1, total: 1, remise: 0 }] });
     const envoye = JSON.parse(fetchFn.mock.calls[0][1].body);
     expect(envoye.provider).toEqual({ order: ['anthropic'], allow_fallbacks: false });
     const [etiquette, details] = j.log.mock.calls[0];
@@ -269,7 +270,8 @@ describe('verifierOrientation — deux questions en ordres opposés', () => {
 describe('import de ticket (chantier 120) — sans effet sur le scan photo', () => {
   // v18 : la consigne « mot entier » est le seul ajout voulu depuis ; on la retire avant de comparer.
   // chantier 277 : la ligne « telephone » de l'exemple et sa règle sont le second ajout voulu ; retirées de même.
-  const empreinte = (t: string) => createHash('sha256').update(t.replace(CONSIGNE_MOT_ENTIER, '').replace(CHAMP_TELEPHONE, '').replace(CONSIGNE_TELEPHONE, '')).digest('hex');
+  // chantier 286 (v24) : nom fidèle, lieu-dit et écriture compacte, troisième ajout voulu ; retirés de même.
+  const empreinte = (t: string) => createHash('sha256').update(t.replace(CONSIGNE_MOT_ENTIER, '').replace(CHAMP_TELEPHONE, '').replace(CONSIGNE_TELEPHONE, '').replace(CONSIGNE_NOM_FIDELE, '').replace(CONSIGNE_LIEU_DIT, '').replace(CONSIGNE_ECRITURE_COMPACTE, '')).digest('hex');
   const refs = [{ nom: 'Lait demi-écrémé', categorie: 'Crèmerie' }, { nom: 'Pâtes', categorie: 'Épicerie' }];
 
   it('scan photo, consigne de remise retirée : texte identique au caractère près à celui du chantier 121', () => {
@@ -280,7 +282,7 @@ describe('import de ticket (chantier 120) — sans effet sur le scan photo', () 
     const corps = construireCorpsOpenRouter({ images: ['AAAA'], isMulti: false, refProducts: refs });
     const texte = corps.messages[0].content.at(-1).text as string;
     expect(texte.split(CONSIGNE_REMISE_DE_LIGNE)).toHaveLength(2);
-    corps.messages[0].content.at(-1).text = texte.replace(CONSIGNE_REMISE_DE_LIGNE, '').replace(CONSIGNE_ARTICLES_AVEC_REMISE, '').replace(CONSIGNE_ARTICLE_PESE, '').replace(CONSIGNE_MOT_ENTIER, '').replace(CHAMP_TELEPHONE, '').replace(CONSIGNE_TELEPHONE, '');
+    corps.messages[0].content.at(-1).text = texte.replace(CONSIGNE_REMISE_DE_LIGNE, '').replace(CONSIGNE_ARTICLES_AVEC_REMISE, '').replace(CONSIGNE_ARTICLE_PESE, '').replace(CONSIGNE_MOT_ENTIER, '').replace(CHAMP_TELEPHONE, '').replace(CONSIGNE_TELEPHONE, '').replace(CONSIGNE_NOM_FIDELE, '').replace(CONSIGNE_LIEU_DIT, '').replace(CONSIGNE_ECRITURE_COMPACTE, '');
     // Chantier 237 — seuls le nom du modèle et la liste des modèles de secours
     // changent : en les remettant comme avant, le corps est identique à l'octet.
     expect(corps.models).toEqual(MODELES_LECTURE);
@@ -318,7 +320,7 @@ describe('import de ticket (chantier 120) — sans effet sur le scan photo', () 
       // deno-lint-ignore no-explicit-any
       const r2: any = await lireTicket({ corps: { imageBase64: 'AAAA', importFichier: valeur }, apiKey: 'k', fetchFn: fetchFn as unknown as typeof fetch, journal });
       // hors import : seules les remises de ligne sont normalisées (chantier 148)
-      expect(r2).toEqual({ store: 'Carrefour', products: [{ libelle_ticket: 'LAIT', price: 4.29, remise: 2.15 }, { libelle_ticket: 'PAIN', price: 1, remise: 0 }] });
+      expect(r2).toMatchObject({ store: 'Carrefour', products: [{ libelle_ticket: 'LAIT', price: 4.29, unit_price: 4.29, total: 4.29, qty: 1, remise: 2.15 }, { libelle_ticket: 'PAIN', price: 1, remise: 0 }] });
       expect(r2.captures_peut_etre_incompletes).toBeUndefined();
       expect(JSON.parse(fetchFn.mock.calls[0][1].body).messages[0].content.at(-1).text).not.toContain('REMISE SOUS UNE LIGNE');
       expect(JSON.parse(journal.log.mock.calls[0][1]).import_fichier).toBe(false);
@@ -401,8 +403,8 @@ describe('remise imprimée sous un article — scan photo (chantier 148)', () =>
     expect(r.products[1]).toMatchObject({ qty: 3, unit_price: 2.27, total: 6.81, libelle_remise: 'Remise Immédiate' });
     expect(r.total_remises).toBe(2.27);
     expect(JSON.parse(fetchFn.mock.calls[0][1].body).messages[0].content.at(-1).text).toContain(CONSIGNE_REMISE_DE_LIGNE);
-    expect(JSON.parse(journal.log.mock.calls[0][1]).version).toBe('articles-peses');
-    expect(VERSION_LECTURE).toBe('articles-peses');
+    expect(JSON.parse(journal.log.mock.calls[0][1]).version).toBe('noms-fideles');
+    expect(VERSION_LECTURE).toBe('noms-fideles');
     // le journal porte l'empreinte des consignes en ligne (photo et import)
     const sha = (t: string) => createHash('sha256').update(t).digest('hex');
     expect(JSON.parse(journal.log.mock.calls[0][1]).consignes).toEqual({
@@ -491,5 +493,43 @@ describe('téléphone du magasin (chantier 277)', () => {
     expect(CONSIGNE_TELEPHONE).toMatch(/chaîne vide ""/);
     expect(CONSIGNE_TELEPHONE).toMatch(/ne le devine jamais/);
     expect(CONSIGNE_TELEPHONE).toMatch(/NI un SIRET/);
+  });
+});
+
+// ── v24 (chantier 286, 19/12) — ticket Leclerc Sormiou du 18/12 ─────────────
+describe('v24 — nom fidèle, lieu-dit, écriture compacte', () => {
+  const refs = [{ nom: 'Jambon cuit', categorie: 'Charcuterie' }];
+  it('les trois consignes sont présentes une seule fois, le nom fidèle APRÈS le catalogue', () => {
+    for (const t of [construirePromptTicket({ nbImages: 1, isMulti: false, refProducts: refs }), construirePromptTicket({ nbImages: 2, isMulti: true, refProducts: refs, consignesImport: true })]) {
+      expect(t.split(CONSIGNE_NOM_FIDELE)).toHaveLength(2);
+      expect(t.split(CONSIGNE_LIEU_DIT)).toHaveLength(2);
+      expect(t.split(CONSIGNE_ECRITURE_COMPACTE)).toHaveLength(2);
+      expect(t.indexOf(CONSIGNE_NOM_FIDELE)).toBeGreaterThan(t.indexOf('Catalogue de référence'));
+      expect(t.endsWith(CONSIGNE_ECRITURE_COMPACTE)).toBe(true);
+    }
+  });
+  it('sans elles, le texte est celui d\'avant au caractère près', () => {
+    const avec = construirePromptTicket({ nbImages: 1, isMulti: false, refProducts: refs });
+    const sans = construirePromptTicket({ nbImages: 1, isMulti: false, refProducts: refs, nomFidele: false, lieuDit: false, ecritureCompacte: false });
+    expect(avec.replace(CONSIGNE_NOM_FIDELE, '').replace(CONSIGNE_LIEU_DIT, '').replace(CONSIGNE_ECRITURE_COMPACTE, '')).toBe(sans);
+  });
+  it('les exemples du ticket du 18/12 y sont', () => {
+    expect(CONSIGNE_NOM_FIDELE).toMatch(/GAP EXTRA JBN FRO/);
+    expect(CONSIGNE_NOM_FIDELE).toMatch(/PRIME sur/);
+    expect(CONSIGNE_LIEU_DIT).toMatch(/BAOU DE SORMIOU/);
+  });
+  it('champs non écrits remis à l\'identique ; une valeur écrite n\'est jamais changée', () => {
+    const r = completerChampsOmis({ store: 'X', products: [
+      { libelle_ticket: 'PEPSI MAX PET 1.5L', name: 'Soda cola', confiance: 'haute', unit_price: 2.2, quantite_nette: 1.5, unite_quantite: 'L', nombre_unites: 1 },
+      { libelle_ticket: 'YAOURT', name: '', confiance: 'faible', unit_price: 1.29, qty: 2, total: 2.58 },
+      { libelle_ticket: 'A', name: 'a', qty: 3, unit_price: 1.1 },
+      { brand: 'B', name: 'n', libelle_ticket: 'L', confiance: 'haute', format: '1L', quantite_nette: 1, unite_quantite: 'L', nombre_unites: 1, qty: 1, unit_price: 2, price: 2, total: 2, remise: 0.5 },
+    ] });
+    expect(r.products[0]).toEqual({ brand: '', name: 'Soda cola', format: '', quantite_nette: 1.5, unite_quantite: 'L', nombre_unites: 1, libelle_ticket: 'PEPSI MAX PET 1.5L', confiance: 'haute', qty: 1, unit_price: 2.2, price: 2.2, total: 2.2 });
+    expect(r.products[1]).toMatchObject({ qty: 2, unit_price: 1.29, price: 1.29, total: 2.58, quantite_nette: null, brand: '' });
+    expect(r.products[2]).toMatchObject({ qty: 3, total: 3.3, confiance: 'faible' }); // confiance absente = faible, jamais haute
+    expect(r.products[3]).toEqual({ brand: 'B', name: 'n', libelle_ticket: 'L', confiance: 'haute', format: '1L', quantite_nette: 1, unite_quantite: 'L', nombre_unites: 1, qty: 1, unit_price: 2, price: 2, total: 2, remise: 0.5 });
+    expect(completerChampsOmis(null)).toBeNull();
+    expect(completerChampsOmis({ products: 'x' })).toEqual({ products: 'x' });
   });
 });

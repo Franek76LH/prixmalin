@@ -46,7 +46,7 @@ export const MODELE = MODELES_LECTURE[0];
 // en silence chez un autre hébergeur.
 export const FOURNISSEUR = { order: ["anthropic"], allow_fallbacks: false };
 
-export const VERSION_LECTURE = "articles-peses";
+export const VERSION_LECTURE = "noms-fideles";
 
 // ── Consignes ajoutées (après le texte v13, avant le catalogue) ────────────
 // L'exigence de ne rien oublier (RÈGLE ABSOLUE v13) reste en place, juste
@@ -143,6 +143,76 @@ ARTICLE PESÉ (fruits, légumes, boucherie, fromage à la coupe…) : quand le t
 - Ne confonds pas avec le FORMAT d'un produit emballé ("1KG", "500G" dans le libellé) : seuls un poids ET un prix au kilo imprimés ensemble comptent.
 - Si le ticket n'imprime pas ces deux chiffres, n'ajoute pas ces champs. N'invente JAMAIS un poids ni un prix au kilo, ne les calcule JAMAIS à partir du prix payé.`;
 
+// ── Nom fidèle au libellé (v24, chantier 286, 19/12) ─────────────────────────
+// Ticket Leclerc Sormiou de François (18/12, 25 lignes) : le lecteur a pris
+// dans le catalogue l'entrée « la moins éloignée » au lieu du produit imprimé :
+// « GAP EXTRA JBN FRO 500G LUSTUCRU » (gnocchi) -> « Jambon cuit », « GALET
+// LARD CHAMP » (galettes) -> « Lardons », « CHOCO LAIT/CEREAL 4X100G »
+// (tablettes de chocolat) -> « Céréales petit déjeuner », « CAFE 36 DOSETTES »
+// -> « Café moulu », « GAMBAS » -> « Crevettes décortiquées », « CHIPS CHEDDAR »
+// -> « Chips nature ». Conséquence : des produits scannés rangés sur la
+// mauvaise ligne. Placée APRÈS le catalogue, parce qu'elle en règle l'usage.
+export const CONSIGNE_NOM_FIDELE = `
+
+NOM FIDÈLE AU LIBELLÉ (v24 — cette règle PRIME sur « le nom générique le plus proche ») :
+- Le "name" doit désigner EXACTEMENT le produit imprimé. Le catalogue sert à bien écrire un produit que tu as RECONNU ; il ne sert JAMAIS à choisir l'entrée « la moins éloignée ». Si le catalogue ne contient pas CE produit, n'en prends pas un voisin : mets dans "name" le libellé simplement mis en clair (minuscules, abréviations SÛRES développées) et confiance="faible".
+- LE PRODUIT, C'EST LE PREMIER NOM DU LIBELLÉ. Les mots qui suivent (goût, ingrédient, garniture, marque, gamme) ne deviennent JAMAIS le produit. Exemples ANCRÉS :
+  • "GAP EXTRA JBN FRO 500G LUSTUCRU" = gnocchi à poêler jambon fromage -> SURTOUT PAS "Jambon cuit".
+  • "GALET LARD CHAMP 195G" = galettes lardons champignons -> SURTOUT PAS "Lardons".
+  • "CHOCO LAIT/CEREAL 4X100G" = tablettes de chocolat au lait et céréales -> SURTOUT PAS "Céréales petit déjeuner".
+- UN ATTRIBUT DIFFÉRENT = UN AUTRE PRODUIT. Ne remplace jamais un mot du libellé par un autre, même proche : "CHIPS CHEDDAR" n'est pas "Chips nature" ; "CAFE 36 DOSETTES" n'est pas "Café moulu" ; "GAMBAS" n'est pas "Crevettes décortiquées" ; "SAUCE TOMATES LEGUMES GRILLES" n'est pas une simple "Sauce tomate". Si seule l'entrée sans cet attribut existe au catalogue : "name" = le libellé mis en clair ("Chips cheddar", "Café en dosettes", "Gambas") et confiance="faible".
+- ABRÉVIATION INCONNUE EN TÊTE DE LIBELLÉ : si tu ne sais pas avec certitude ce que veut dire le premier mot, ne devine pas le produit à partir des mots suivants : "name" = le libellé recopié, confiance="faible".
+- Abréviations de caisse SÛRES (tu peux les développer) : "GAP" = gnocchi à poêler ; "GALET" = galette(s) ; "JBN" = jambon ; "FRO" / "FROM" = fromage ; "LARD" = lardons ; "CHAMP" = champignons ; "CR ENT" = crème entière ; "CHOCO" = chocolat.`;
+
+// ── Lieu-dit du magasin (v24, chantier 286) ──────────────────────────────────
+// Même ticket : « BAOU DE SORMIOU / Chemin du Roy d'Espagne / 13009 Marseille ».
+// Le lieu-dit avait été jeté ; c'est pourtant lui qui distingue ce Leclerc.
+export const CONSIGNE_LIEU_DIT = `
+- LIEU-DIT (seule exception à la règle « "address" ne contient QUE… » ci-dessus) : quand un lieu-dit, un quartier, une zone ou un centre commercial est imprimé avec l'adresse du magasin (ex. "BAOU DE SORMIOU", "ZAC …", "ZI …", "CC …", "QUARTIER …"), il FAIT PARTIE de "address" : recopie-le tel quel, en tête, suivi d'une virgule, avant la rue (ex. "BAOU DE SORMIOU, Chemin du Roy d'Espagne, 13009 Marseille"). Ce n'est pas le nom du magasin, ne le mets pas dans "store".`;
+
+// ── Écriture compacte (v24, chantier 286) ────────────────────────────────────
+// 51 s pour 25 articles le 19/12 : presque tout le temps passe à ÉCRIRE la
+// réponse. Les champs vides ou par défaut ne sont plus écrits ; ils sont
+// remis à l'identique par completerChampsOmis : l'app reçoit les mêmes champs.
+export const CONSIGNE_ECRITURE_COMPACTE = `
+
+ÉCRITURE COMPACTE (pour répondre vite — ne change RIEN aux règles ci-dessus, seulement la façon d'écrire le JSON) :
+- JSON sur le moins de caractères possible : aucune indentation, aucun espace inutile, un objet de "products" par ligne.
+- Dans un objet de "products", N'ÉCRIS PAS un champ quand il vaut sa valeur par défaut : "brand" vide, "format" vide, "quantite_nette" / "unite_quantite" / "nombre_unites" à null, "qty" à 1, "remise" à 0. Un champ absent sera compris comme cette valeur par défaut.
+- N'écris JAMAIS "price" (toujours égal à "unit_price"). N'écris "total" que si "qty" est différent de 1.
+- Écris TOUJOURS "libelle_ticket", "name", "confiance" et "unit_price".
+- À la racine, écris TOUJOURS tous les champs de l'exemple, même vides ou null.`;
+
+// Remet les champs que l'écriture compacte n'écrit pas. Ne change jamais une
+// valeur écrite par le lecteur.
+// deno-lint-ignore no-explicit-any
+export function completerChampsOmis(parsed: any): any {
+  if (!parsed || !Array.isArray(parsed.products)) return parsed;
+  const num = (v: unknown) => {
+    if (v == null || v === "") return null;
+    const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  };
+  const cents = (n: number) => Math.round(n * 100) / 100;
+  // deno-lint-ignore no-explicit-any
+  parsed.products = parsed.products.map((p: any) => {
+    if (!p || typeof p !== "object") return p;
+    const qty = num(p.qty) ?? 1;
+    const totalLu = num(p.total);
+    const unitaire = num(p.unit_price) ?? num(p.price) ?? (totalLu != null && qty > 0 ? cents(totalLu / qty) : null);
+    return {
+      brand: "", name: "", format: "", quantite_nette: null, unite_quantite: null, nombre_unites: null,
+      ...p,
+      confiance: p.confiance === "haute" ? "haute" : "faible",
+      qty: p.qty ?? 1,
+      unit_price: p.unit_price ?? unitaire,
+      price: p.price ?? unitaire,
+      total: p.total ?? (unitaire != null ? cents(unitaire * qty) : null),
+    };
+  });
+  return parsed;
+}
+
 // ── Construction des consignes ─────────────────────────────────────────────
 // Texte v13 recopié mécaniquement depuis index.ts (commit a771c7c) : seul
 // l'ajout CONSIGNES_ANTI_INVENTION, inséré juste avant le catalogue, diffère.
@@ -157,7 +227,10 @@ export function construirePromptTicket({
   remiseDeLigne = true,
   articlesAvecRemise = true,
   articlePese = true,
-}: { nbImages: number; isMulti: boolean; refProducts?: ProduitRef[]; antiInvention?: boolean; consignesImport?: boolean; remiseDeLigne?: boolean; articlesAvecRemise?: boolean; articlePese?: boolean }): string {
+  nomFidele = true,
+  lieuDit = true,
+  ecritureCompacte = true,
+}: { nbImages: number; isMulti: boolean; refProducts?: ProduitRef[]; antiInvention?: boolean; consignesImport?: boolean; remiseDeLigne?: boolean; articlesAvecRemise?: boolean; articlePese?: boolean; nomFidele?: boolean; lieuDit?: boolean; ecritureCompacte?: boolean }): string {
   // Ajouts v14 : chaîne vide hors import, donc texte inchangé pour un scan photo.
   const v14 = (texte: string) => (consignesImport ? texte : "");
   const images = { length: nbImages };
@@ -169,7 +242,11 @@ export function construirePromptTicket({
   const ajout = (antiInvention ? CONSIGNES_ANTI_INVENTION : "")
     + (remiseDeLigne ? (consignesImport ? CONSIGNE_LIBELLE_REMISE_IMPORT : CONSIGNE_REMISE_DE_LIGNE) : "")
     + (articlesAvecRemise ? CONSIGNE_ARTICLES_AVEC_REMISE : "")
-    + (articlePese ? CONSIGNE_ARTICLE_PESE : "");
+    + (articlePese ? CONSIGNE_ARTICLE_PESE : "")
+    + (lieuDit ? CONSIGNE_LIEU_DIT : "");
+  // v24 — après le catalogue : la règle du nom fidèle en règle l'usage, et
+  // l'écriture compacte ne concerne que la forme de la réponse.
+  const fin = (nomFidele ? CONSIGNE_NOM_FIDELE : "") + (ecritureCompacte ? CONSIGNE_ECRITURE_COMPACTE : "");
   return `${isMulti
                 ? `Ces ${images.length} images sont des morceaux successifs d'UN SEUL ticket de caisse, pris dans l'ordre de haut en bas. Les photos peuvent se CHEVAUCHER : un même produit peut apparaître en bas d'une photo et en haut de la suivante. Tu dois reconstituer UNE SEULE liste de produits, dans l'ordre, en supprimant les doublons dus au chevauchement (ne compte chaque produit qu'une seule fois). Le magasin et la date sont en général sur la première image.\n\n` + v14(CONSIGNE_V14_RECOLLAGE)
                 : ""}Analyse ce ticket de caisse et extrait les informations suivantes en JSON uniquement, sans texte avant ou après :
@@ -223,7 +300,7 @@ RÈGLE ABSOLUE : extraire CHAQUE article du ticket sans exception.
 - Inclus ABSOLUMENT le dernier article de chaque section, y compris ceux situés juste avant une ligne de total ou de sous-total.
 - Ne t'arrête pas à la première section : continue jusqu'à la fin du ticket.
 - Si une ligne comporte un nom de produit et un prix, c'est un article à extraire — quelle que soit sa position sur le ticket.
-- Un article manquant est une erreur grave.${ajout}${refSection}`;
+- Un article manquant est une erreur grave.${ajout}${refSection}${fin}`;
 }
 
 // ── Images reçues ──────────────────────────────────────────────────────────
@@ -382,6 +459,9 @@ export async function lireTicket({
   }
   // Import : champs v14 garantis (remise >= 0 par ligne, captures_peut_etre_
   // incompletes booléen). Hors import, la réponse est rendue telle quelle.
+  // v24 — champs que l'écriture compacte n'écrit pas : remis en premier, pour
+  // que les contrôles ci-dessous voient les mêmes champs qu'avant.
+  parsed = completerChampsOmis(parsed);
   if (consignesImport) parsed = normaliserSortieV14(parsed);
   // Chantier 148 — scan photo : "remise" rendue en nombre positif sur chaque
   // ligne (0 si absente), "libelle_remise" gardé seulement s'il y a une remise.
