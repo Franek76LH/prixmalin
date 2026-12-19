@@ -115,3 +115,21 @@ describe('présélection : nom de la rue sans numéro ni type de voie', () => {
     expect(magasinReconnuPourTicket({ adresse: '68 BD, 13100 AIX', enseigneId: 'utile', magasins: [{ ...UTILE, adresse: '12 BD' }] })).toBeNull();
   });
 });
+
+describe('chantier 287 — fiche avec un lieu-dit devant la rue (Leclerc Sormiou, ticket du 18/12)', () => {
+  const SORMIOU = { id: 'sormiou', adresse: "Baou de Sormiou, Chemin du Roy d'Espagne", code_postal: '13009', ville: 'Marseille', enseignes: { slug: 'leclerc' } };
+  const reconnu = (adresse, magasins = [SORMIOU]) => magasinReconnuPourTicket({ adresse: nettoyerAdresseMagasin(adresse), enseigneId: 'leclerc', magasins })?.id ?? null;
+  it('la rue seule, ou le lieu-dit + la rue rendus par le lecteur v24, désignent le magasin', () => {
+    expect(reconnu("Chemin du Roy d'Espagne, 13009 Marseille")).toBe('sormiou');
+    expect(reconnu("BAOU DE SORMIOU, Chemin du Roy d'Espagne, 13009 Marseille")).toBe('sormiou');
+    expect(reconnu('BAOU DE SORMIOU\nCHEMIN DU ROY D ESPAGNE\n13009 MARSEILLE')).toBe('sormiou');
+  });
+  it('toujours rien quand il y a un doute', () => {
+    expect(reconnu('13009 Marseille')).toBeNull();                                   // code postal seul
+    expect(reconnu("Chemin du Roy d'Espagne, 13008 Marseille")).toBeNull();           // autre code postal
+    expect(reconnu('12 avenue de Hambourg, 13009 Marseille')).toBeNull();             // autre rue
+    expect(magasinReconnuPourTicket({ adresse: "Chemin du Roy d'Espagne, 13009 Marseille", enseigneId: 'carrefour', magasins: [SORMIOU] })).toBeNull(); // autre enseigne
+    const JUMEAU = { ...SORMIOU, id: 'jumeau', adresse: "Chemin du Roy d'Espagne" };
+    expect(reconnu("Chemin du Roy d'Espagne, 13009 Marseille", [SORMIOU, JUMEAU])).toBeNull(); // deux magasins possibles
+  });
+});

@@ -156,13 +156,26 @@ export function doitProposerNouveauMagasin({ nom, adresse, enseigneId, magasins 
 // Au moindre doute : null, et l'écran reste celui d'avant. Pure, ne throw pas.
 export const SEUIL_RATTACHEMENT_AUTO = 0.85;
 
+// Chantier 287 (19/12/2026) — fiche avec un lieu-dit devant la rue (« Baou de
+// Sormiou, Chemin du Roy d'Espagne », Leclerc Sormiou) : le ticket lu « Chemin
+// du Roy d'Espagne, 13009 Marseille » n'atteignait pas 0,85 contre la fiche
+// entière. On compare donc AUSSI chaque morceau de l'adresse de la fiche
+// (séparés par une virgule). Les autres conditions ne bougent pas : même
+// enseigne connue, même code postal, un seul magasin.
+function morceauxAdresse(adresse) {
+  return String(adresse ?? '').split(',').map((x) => x.trim()).filter((x) => x.replace(/[^a-zA-ZÀ-ÿ]/g, '').length >= LETTRES_MIN_MORCEAU);
+}
+const LETTRES_MIN_MORCEAU = 6;
+
 function similariteAdresseTicket(adr, cp, m) {
   const rueTicket = adr.split(cp)[0].replace(/[,\s]+$/, '');
+  const parMorceau = rueTicket ? Math.max(0, ...morceauxAdresse(m.adresse).map((x) => similariteTrigramme(rueTicket, x))) : 0;
   const complete = [m.adresse, [m.code_postal, m.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return Math.max(
     similariteTrigramme(adr, m.adresse),
     rueTicket ? similariteTrigramme(rueTicket, m.adresse) : 0,
     similariteTrigramme(adr, complete),
+    parMorceau,
   );
 }
 
