@@ -86,3 +86,19 @@ describe('chantier 259 — prix au kilo par l\'étiquette de la balance', () => 
     expect(messageRienReconnu(bilan(['LAIT', 'PATES'])).conseilPoids).toBeNull();
   });
 });
+
+import { pistesProduit, proposerProduits } from './etiquettePoids';
+describe('chantier 285 — produit proposé d\'après le ticket et l\'étiquette', () => {
+  it('les trois paquets de François (19/12)', () => {
+    expect(pistesProduit('1XENTRECOTE***', 'VIANDE BOVINE 1X ENTRECOTE***')).toEqual(['entrecote']);
+    expect(pistesProduit('BOUDIN BLANC FOIE GRAS 10%', 'Boudin blanc au Foie de Canard à cuire - 10% de Foie Gras de Canard').slice(0, 2)).toEqual(['boudin blanc', 'boudin']);
+    expect(pistesProduit(null, null)).toEqual([]);
+  });
+  it('s\'arrête à la première piste qui trouve, et survit à une panne', async () => {
+    const vus = [];
+    const chercher = async (t) => { vus.push(t); if (t === 'boudin blanc') throw new Error('réseau'); return t === 'boudin' ? [{ id: 'p', nom: 'Boudins blancs' }] : []; };
+    expect(await proposerProduits(chercher, 'BOUDIN BLANC FOIE GRAS 10%', null)).toEqual([{ id: 'p', nom: 'Boudins blancs' }]);
+    expect(vus).toEqual(['boudin blanc', 'boudin']);
+    expect(await proposerProduits(async () => [], 'XYZ', null)).toEqual([]);
+  });
+});

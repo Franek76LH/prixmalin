@@ -115,3 +115,38 @@ export function messageErreurBase(rep) {
     default: return rep?.message || 'Enregistrement impossible pour le moment, réessaie.';
   }
 }
+
+// Chantier 285 (19/12/2026) — constat François sur ses entrecôtes : l'étiquette
+// est lue, le calcul tombe juste, mais le bouton reste gris parce que la case
+// « Produit » est vide et que rien ne le dit. On propose donc le produit
+// d'après ce qui est écrit sur le ticket puis sur l'étiquette.
+// Rend les mots à essayer dans le catalogue, du plus sûr au plus large.
+const MOTS_VIDES = new Set(['les', 'des', 'aux', 'avec', 'pour', 'sans', 'cuire', 'griller', 'viande', 'bovine', 'porcine', 'origine', 'france', 'francais', 'frais', 'fraiche', 'barquette', 'piece', 'lot']);
+function motsUtiles(texte) {
+  return String(texte ?? '')
+    .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b\d+\s*x(?=[a-z])/g, ' ')      // « 1XENTRECOTE » : le « 1X » de la caisse
+    .replace(/[^a-z\s]/g, ' ')
+    .split(/\s+/)
+    .filter(m => m.length >= 3 && !MOTS_VIDES.has(m));
+}
+export function pistesProduit(libelleTicket, libelleEtiquette) {
+  const pistes = [];
+  const ajouter = (p) => { if (p && !pistes.includes(p)) pistes.push(p); };
+  for (const texte of [libelleTicket, libelleEtiquette]) {
+    const mots = motsUtiles(texte);
+    if (mots.length >= 2) ajouter(`${mots[0]} ${mots[1]}`);
+    if (mots.length >= 1) ajouter(mots[0]);
+  }
+  return pistes;
+}
+
+// Essaie les pistes l'une après l'autre ; s'arrête à la première qui trouve.
+export async function proposerProduits(chercher, libelleTicket, libelleEtiquette, max = 4) {
+  for (const piste of pistesProduit(libelleTicket, libelleEtiquette)) {
+    let r = [];
+    try { r = (await chercher(piste)) || []; } catch { r = []; }
+    if (r.length > 0) return r.slice(0, max);
+  }
+  return [];
+}

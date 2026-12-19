@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   completerLecture, verifierEtiquette, depuisPrixKgTape, prixLigneTicket, lireNombre,
-  euros, kilos, messageErreurBase,
+  euros, kilos, messageErreurBase, proposerProduits,
 } from '../lib/etiquettePoids';
 import { titreLigneInconnue } from '../lib/scanDepuisHistorique';
 
@@ -60,6 +60,17 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
   const refFichier = useRef(null);
   const prixTicket = prixLigneTicket(ligne);
   const titre = produitInitial?.nom || titreLigneInconnue(ligne);
+
+  // Chantier 285 — propositions de produit d'après le ticket et l'étiquette,
+  // pour ne pas laisser une case vide sans explication.
+  const [propositions, setPropositions] = useState(null);
+  useEffect(() => {
+    if (produit || etape !== 'verif' || typeof deps?.chercherProduits !== 'function') return undefined;
+    let vivant = true;
+    const lu = libelleLu === 'imprimé sur ton ticket' ? null : libelleLu;
+    proposerProduits(deps.chercherProduits, ligne?.libelle_ticket, lu).then(r => { if (vivant) setPropositions(r); });
+    return () => { vivant = false; };
+  }, [etape, libelleLu, produit, deps, ligne]);
 
   // Recherche de produit (ligne sans produit, ou « Changer »).
   useEffect(() => {
@@ -158,7 +169,7 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
       <>
         {/* Produit */}
         <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 12, padding: '10px 12px', marginBottom: 12 }}>
-          <div style={{ fontFamily: F, fontSize: 12, fontWeight: 800, color: GRIS }}>Produit</div>
+          <div style={{ fontFamily: F, fontSize: 12, fontWeight: 800, color: produit ? GRIS : ORANGE }}>{produit ? 'Produit' : '👉 C\'est quel produit ? Choisis-le pour enregistrer'}</div>
           {produit ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
               <div style={{ flex: 1, fontFamily: F, fontWeight: 900, fontSize: 15, color: TEXTE }}>{produit.nom}</div>
@@ -166,7 +177,13 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
             </div>
           ) : (
             <>
-              <input value={terme} onChange={e => setTerme(e.target.value)} placeholder="Ex. carotte, clémentine…"
+              {terme.trim().length < 2 && (propositions || []).map(r => (
+                <button key={r.id} onClick={() => { setProduit(r); setResultats(null); }}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 6, padding: '12px 12px', background: '#E9F9EF', border: `1.5px solid ${VERT}`, borderRadius: 10, fontFamily: F, fontWeight: 900, fontSize: 16, color: TEXTE, cursor: 'pointer' }}>
+                  {r.nom}
+                </button>
+              ))}
+              <input value={terme} onChange={e => setTerme(e.target.value)} placeholder={(propositions || []).length ? 'Autre produit ? Tape son nom' : 'Tape le nom : entrecôte, carotte…'}
                 style={{ width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '10px', border: '1.5px solid #ddd', borderRadius: 10, fontFamily: F, fontSize: 15 }} />
               {(resultats || []).map(r => (
                 <button key={r.id} onClick={() => { setProduit(r); setResultats(null); }}
@@ -208,7 +225,7 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
         {message && <div style={{ fontFamily: F, fontSize: 13, fontWeight: 800, color: ORANGE, marginTop: 10 }}>{message}</div>}
 
         <Bouton couleur={VERT} desactive={!verdict.ok || !produit || enCours} onClick={enregistrer}>
-          {enCours ? 'Enregistrement…' : '✓ Enregistrer le prix au kilo'}
+          {enCours ? 'Enregistrement…' : (!produit && verdict.ok ? '👆 Choisis d\'abord le produit' : '✓ Enregistrer le prix au kilo')}
         </Bouton>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 18, marginTop: 12 }}>
           <button onClick={() => refFichier.current?.click()} style={{ background: 'none', border: 'none', fontFamily: F, fontWeight: 800, fontSize: 13, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }}>
