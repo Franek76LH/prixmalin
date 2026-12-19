@@ -229,7 +229,9 @@ export function construirePromptTicket({
   articlePese = true,
   nomFidele = true,
   lieuDit = true,
-  ecritureCompacte = true,
+  // Essai du 19/12 : 28 s au lieu de 45, mais les marques ne sont plus écrites et
+  // « 3X20CL » est pris pour une quantité. Gardée ÉTEINTE tant que ce n'est pas réglé.
+  ecritureCompacte = false,
 }: { nbImages: number; isMulti: boolean; refProducts?: ProduitRef[]; antiInvention?: boolean; consignesImport?: boolean; remiseDeLigne?: boolean; articlesAvecRemise?: boolean; articlePese?: boolean; nomFidele?: boolean; lieuDit?: boolean; ecritureCompacte?: boolean }): string {
   // Ajouts v14 : chaîne vide hors import, donc texte inchangé pour un scan photo.
   const v14 = (texte: string) => (consignesImport ? texte : "");

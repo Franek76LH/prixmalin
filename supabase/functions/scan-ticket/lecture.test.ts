@@ -503,9 +503,11 @@ describe('v24 — nom fidèle, lieu-dit, écriture compacte', () => {
     for (const t of [construirePromptTicket({ nbImages: 1, isMulti: false, refProducts: refs }), construirePromptTicket({ nbImages: 2, isMulti: true, refProducts: refs, consignesImport: true })]) {
       expect(t.split(CONSIGNE_NOM_FIDELE)).toHaveLength(2);
       expect(t.split(CONSIGNE_LIEU_DIT)).toHaveLength(2);
-      expect(t.split(CONSIGNE_ECRITURE_COMPACTE)).toHaveLength(2);
+      // écriture compacte : éteinte par défaut (essai du 19/12 : marques perdues)
+      expect(t.split(CONSIGNE_ECRITURE_COMPACTE)).toHaveLength(1);
       expect(t.indexOf(CONSIGNE_NOM_FIDELE)).toBeGreaterThan(t.indexOf('Catalogue de référence'));
-      expect(t.endsWith(CONSIGNE_ECRITURE_COMPACTE)).toBe(true);
+      expect(t.endsWith(CONSIGNE_NOM_FIDELE)).toBe(true);
+      expect(construirePromptTicket({ nbImages: 1, isMulti: false, ecritureCompacte: true }).endsWith(CONSIGNE_ECRITURE_COMPACTE)).toBe(true);
     }
   });
   it('sans elles, le texte est celui d\'avant au caractère près', () => {
