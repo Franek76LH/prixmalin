@@ -14,6 +14,8 @@ import {
   creerParcoursIdentification, PHRASE_ENGAGEMENT, AVERTISSEMENT_AUCUNE_INFO, doubleLectureRequise, avertissementLigneDifferente,
   PHASE_CAMERA, PHASE_RECHERCHE, PHASE_VERIFICATION, PHASE_REFUS, PHASE_ECRITURE, PHASE_SUCCES, PHASE_FIN,
 } from '../lib/parcoursIdentification';
+import { aideQuantite, manquesFiche } from '../lib/corrigerFiche';
+import EtiquettePoidsSheet from './EtiquettePoidsSheet';
 import { DUREE_ANNULATION_MS, SOURCE_BASE, SOURCE_OFF, SCAN_POIDS_VARIABLE, SCAN_ARCHIVE, RECHERCHE_INCONNU, MESSAGE_PROPOSE, DETAIL_PROPOSE } from '../lib/scanDepuisHistorique';
 
 const F = "'Nunito',sans-serif";
@@ -98,7 +100,60 @@ function ChoixRayon({ rayons, actuel = null, onChoisir, onFermer }) {
   );
 }
 
-export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, confiance = null, onFermer, onRetourAccueil }) {
+// Chantier 283 — feuille « Corriger d'après l'emballage » : nom, marque, poids.
+function CorrigerFiche({ fiche, onValider, onFermer }) {
+  const [nom, setNom] = useState(fiche?.nom || '');
+  const [marque, setMarque] = useState(fiche?.marque || '');
+  const [quantite, setQuantite] = useState('');
+  const aide = aideQuantite(quantite);
+  const champ = { width: '100%', boxSizing: 'border-box', padding: '13px 12px', borderRadius: 12, border: 'none', fontFamily: F, fontWeight: 800, fontSize: 17, color: '#16181D' };
+  const titre = { fontFamily: F, fontSize: 12, fontWeight: 900, color: GRIS_TEXTE, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '14px 0 6px' };
+  return (
+    <div role="dialog" aria-label="Corriger d'après l'emballage" style={{ position: 'fixed', inset: 0, background: FOND, zIndex: 640, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+      <div style={{ padding: 'calc(14px + env(safe-area-inset-top, 0px)) 18px 12px', display: 'flex', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+        <div style={{ flex: 1, fontFamily: F, fontWeight: 900, fontSize: 18, color: '#fff' }}>Corrige d'après l'emballage</div>
+        <button onClick={onFermer} aria-label="Fermer" style={{ background: 'rgba(255,255,255,0.15)', border: 'none', borderRadius: 99, width: 30, height: 30, color: '#fff', fontSize: 15, cursor: 'pointer' }}>✕</button>
+      </div>
+      <div style={{ padding: '4px 18px calc(18px + env(safe-area-inset-bottom, 0px))' }}>
+        <div style={titre}>Poids ou volume</div>
+        <input aria-label="Poids ou volume" value={quantite} onChange={(ev) => setQuantite(ev.target.value)} placeholder={fiche?.format || '160 g, 4 x 40 g, 1,5 L, 50 cl'} autoCapitalize="none" autoCorrect="off" style={champ} />
+        {aide && <div style={{ fontFamily: F, fontSize: 13, fontWeight: 800, color: '#FFD27A', marginTop: 6 }}>{aide}</div>}
+        <div style={titre}>Marque</div>
+        <input aria-label="Marque" value={marque} onChange={(ev) => setMarque(ev.target.value)} placeholder="Écrite sur l'emballage" style={champ} />
+        <div style={titre}>Nom du produit</div>
+        <input aria-label="Nom du produit" value={nom} onChange={(ev) => setNom(ev.target.value)} style={champ} />
+        <div style={{ fontFamily: F, fontSize: 12.5, color: GRIS_TEXTE, margin: '12px 0 16px', lineHeight: 1.4 }}>Rien n'est enregistré maintenant : tu vérifies la fiche juste après.</div>
+        <GrosBouton couleur={VERT} desactive={!!aide} onClick={() => onValider({ nom, marque, quantite })}>Voir la fiche corrigée</GrosBouton>
+      </div>
+    </div>
+  );
+}
+
+// Chantier 283 — « ✗ Ce n'est pas ça » ne renvoie plus à l'appareil photo sans
+// rien dire : on choisit ce qu'on veut faire.
+function MenuPasCa({ inconnu, onCorriger, onAutreCode, onPasser, onFermer }) {
+  const ligne = (emoji, titre, detail, onClick) => (
+    <button onClick={onClick} style={{ width: '100%', textAlign: 'left', padding: '14px 14px', marginBottom: 8, borderRadius: 14, border: '1px solid rgba(255,255,255,0.16)', background: 'rgba(255,255,255,0.07)', color: '#fff', fontFamily: F, cursor: 'pointer' }}>
+      <div style={{ fontWeight: 900, fontSize: 16 }}>{emoji} {titre}</div>
+      <div style={{ fontWeight: 700, fontSize: 13, color: GRIS_TEXTE, marginTop: 3, lineHeight: 1.35 }}>{detail}</div>
+    </button>
+  );
+  return (
+    <div role="dialog" aria-label="Ce n'est pas ça" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 635, display: 'flex', alignItems: 'flex-end' }} onClick={onFermer}>
+      <div onClick={(ev) => ev.stopPropagation()} style={{ width: '100%', background: '#1B1E23', borderRadius: '18px 18px 0 0', padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))' }}>
+        <div style={{ fontFamily: F, fontWeight: 900, fontSize: 18, color: '#fff', marginBottom: 12 }}>Qu'est-ce qui ne va pas ?</div>
+        {inconnu
+          ? ligne('✏️', 'Le nom, la marque ou le poids', 'Corrige-les d\'après l\'emballage, puis valide.', onCorriger)
+          : ligne('⚠️', 'Le poids ou la marque affichés sont faux', 'Cette fiche sert à tout le monde : elle ne se corrige pas ici. Passe l\'article, rien ne sera enregistré de faux.', onPasser)}
+        {ligne('📷', 'Ce n\'est pas le bon produit', 'Scanne un autre code, ou tape-le.', onAutreCode)}
+        {ligne('⏭', 'Passer cet article', 'Tu ne l\'as plus, ou tu verras plus tard. Rien n\'est enregistré.', onPasser)}
+        <button onClick={onFermer} style={{ width: '100%', padding: 12, border: 'none', background: 'none', color: GRIS_TEXTE, fontFamily: F, fontWeight: 800, fontSize: 14, textDecoration: 'underline', cursor: 'pointer' }}>Revenir à la fiche</button>
+      </div>
+    </div>
+  );
+}
+
+export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, confiance = null, onFermer, onRetourAccueil, depsEtiquette = null }) {
   const [etat, setEtat] = useState(null);
   // Un seul parcours pour toute la vie de l'écran (initialisation paresseuse).
   const [p] = useState(() => creerParcoursIdentification({ lignes, ligneDepartId, deps, confiance, onChange: (x) => setEtat(x) }));
@@ -107,6 +162,11 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
   const [erreurCamera, setErreurCamera] = useState(null);
   // Chantier 151 — choix du rayon : fermé par défaut, rayons chargés au premier besoin.
   const [choixRayonOuvert, setChoixRayonOuvert] = useState(false);
+  // Chantier 283 — plus d'impasse : menu « Ce n'est pas ça », correction
+  // d'après l'emballage, photo de l'étiquette d'une barquette pesée.
+  const [menuPasCa, setMenuPasCa] = useState(false);
+  const [correction, setCorrection] = useState(false);
+  const [etiquette, setEtiquette] = useState(null);
   const [rayons, setRayons] = useState(null);
   const ouvrirChoixRayon = () => {
     setChoixRayonOuvert(true);
@@ -128,7 +188,8 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
   // Identité stable (le lecteur garde onDetected en dépendance d'effet).
   const onDetected = useCallback((code, _format, image) => {
     setImageFigee(image || null);
-    p.codeLu(code);
+    // Chantier 281 : le lecteur ne rend qu'un code lu plusieurs fois à l'identique, ou tapé.
+    p.codeLu(code, { confirme: true });
   }, [p]);
   const onErreurCamera = useCallback((message) => setErreurCamera(message), []);
 
@@ -175,6 +236,12 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
           🥕 {LIBELLE_SANS_CODE}
         </button>
       )}
+      {!avecFermer && ligne && (
+        <button onClick={() => p.passer()}
+          style={{ marginTop: 6, width: '100%', background: 'none', border: 'none', padding: '6px 0', color: '#fff', fontFamily: F, fontWeight: 800, fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>
+          ⏭ Passer cet article (je ne l'ai plus, ou plus tard)
+        </button>
+      )}
     </div>
   );
 
@@ -210,16 +277,20 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14, textAlign: 'center' }}>
         <div style={{ fontSize: 50 }}>{statut === SCAN_POIDS_VARIABLE ? '⚖️' : statut === SCAN_ARCHIVE ? '🗄️' : '⚠️'}</div>
         <div style={{ fontFamily: F, fontWeight: 900, fontSize: 20, color: '#fff', lineHeight: 1.3 }}>
-          {statut === SCAN_POIDS_VARIABLE ? 'Code poids variable, non réutilisable' : statut === SCAN_ARCHIVE ? 'Produit archivé' : (e.message || 'Recherche impossible')}
+          {statut === SCAN_POIDS_VARIABLE ? 'Ce code vient de la balance du magasin' : statut === SCAN_ARCHIVE ? 'Produit archivé' : (e.message || 'Recherche impossible')}
         </div>
         <div style={{ fontFamily: F, fontSize: 13, color: GRIS_TEXTE, lineHeight: 1.45 }}>
-          {statut === SCAN_POIDS_VARIABLE ? 'Ce code change avec le poids et le magasin : il ne peut pas identifier un produit. Rien n\'a été enregistré.'
+          {statut === SCAN_POIDS_VARIABLE ? 'Il donne le poids et le prix de CE paquet, pas le produit. Pour comparer, on a besoin du poids et du prix au kilo : photographie l\'étiquette du paquet. Rien n\'a été enregistré.'
             : statut === SCAN_ARCHIVE ? 'Ce code n\'est plus utilisable. Scanne un autre code de l\'emballage. Rien n\'a été enregistré.'
               : 'Rien n\'a été enregistré.'}
           {e.recherche?.code ? <><br />Code : {e.recherche.code}</> : null}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+          {statut === SCAN_POIDS_VARIABLE && depsEtiquette && (
+            <GrosBouton couleur={VERT} onClick={() => setEtiquette({ ligne: e.ligne })}>⚖️ Photographier l'étiquette du paquet</GrosBouton>
+          )}
           <GrosBouton couleur={BLEU} onClick={() => p.scannerAutre()}>📷 Scanner un autre code</GrosBouton>
+          <LienDiscret onClick={() => p.passer()}>⏭ Passer cet article</LienDiscret>
           <LienDiscret onClick={() => p.sansCodeBarres()}>{LIBELLE_SANS_CODE}</LienDiscret>
         </div>
       </div>
@@ -241,6 +312,13 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
           <div style={{ fontFamily: F, fontWeight: 900, fontSize: 24, color: '#fff', lineHeight: 1.2, wordBreak: 'break-word' }}>{f.nom}</div>
           <div style={{ fontFamily: F, fontWeight: 800, fontSize: 16, color: f.marque ? '#fff' : GRIS_TEXTE, marginTop: 4 }}>{f.marque || 'marque inconnue'}</div>
           <div style={{ fontFamily: F, fontWeight: 700, fontSize: 15, color: f.format ? '#fff' : '#FFD27A', marginTop: 2 }}>{f.lot ? '📦 ' : ''}{f.format || 'quantité à préciser'}</div>
+          {/* Chantier 283 — produit que l'app ne connaît pas : tout se corrige d'après l'emballage. */}
+          {e.recherche?.statut === RECHERCHE_INCONNU && (
+            <button onClick={() => setCorrection(true)} disabled={ecriture}
+              style={{ display: 'block', width: '100%', marginTop: 10, padding: '12px 14px', borderRadius: 12, border: `1.5px solid ${manquesFiche(f).length ? '#FFD27A' : 'rgba(255,255,255,0.35)'}`, background: manquesFiche(f).length ? 'rgba(255,176,32,0.14)' : 'transparent', color: '#fff', fontFamily: F, fontWeight: 900, fontSize: 15, textAlign: 'left', cursor: 'pointer' }}>
+              ✏️ {manquesFiche(f).length ? `Ajoute ${manquesFiche(f).join(' et ')} (écrit sur l'emballage)` : 'Corriger le nom, la marque ou le poids'}
+            </button>
+          )}
           {/* Chantier 254 — lot annoncé par le ticket : déduit, affiché, corrigeable en un appui. */}
           {e.recherche?.lot && (
             <div style={{ fontFamily: F, fontSize: 13, fontWeight: 700, color: GRIS_TEXTE, marginTop: 4 }}>
@@ -283,9 +361,10 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
         )}
         {aucuneInfo ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 'auto' }}>
-            <GrosBouton couleur="#7A2E2E" onClick={() => p.refuser()} desactive={ecriture}>✗ Ce n'est pas ça</GrosBouton>
+            {relu && <GrosBouton couleur={VERT} onClick={() => p.confirmer()} desactive={ecriture}>{ecriture ? 'Enregistrement…' : '✓ Créer ce produit'}</GrosBouton>}
+            <GrosBouton couleur="#7A2E2E" onClick={() => setMenuPasCa(true)} desactive={ecriture}>✗ Ce n'est pas ça</GrosBouton>
             {!relu && <GrosBouton couleur={BLEU} onClick={() => p.rescannerPourConfirmer()} desactive={ecriture}>📷 Rescanner pour confirmer</GrosBouton>}
-            <button onClick={() => p.confirmer()} disabled={!relu || ecriture}
+            <button onClick={() => p.confirmer()} disabled={!relu || ecriture} hidden={relu}
               style={{ width: '100%', padding: '14px 16px', borderRadius: 14, border: '1.5px solid rgba(255,255,255,0.35)', background: 'transparent', color: relu ? '#fff' : 'rgba(255,255,255,0.35)', fontFamily: F, fontWeight: 800, fontSize: 15, cursor: relu && !ecriture ? 'pointer' : 'default' }}>
               {ecriture ? 'Enregistrement…' : 'Créer quand même ce produit'}
             </button>
@@ -295,7 +374,7 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 'auto' }}>
             <GrosBouton couleur={VERT} onClick={() => p.confirmer()} desactive={ecriture}>{ecriture ? 'Enregistrement…' : '✓ C\'est bien ça'}</GrosBouton>
-            <GrosBouton couleur="#7A2E2E" onClick={() => p.refuser()} desactive={ecriture}>✗ Ce n'est pas ça</GrosBouton>
+            <GrosBouton couleur="#7A2E2E" onClick={() => setMenuPasCa(true)} desactive={ecriture}>✗ Ce n'est pas ça</GrosBouton>
             {!ecriture && <LienDiscret onClick={() => p.sansCodeBarres()}>{LIBELLE_SANS_CODE}</LienDiscret>}
           </div>
         )}
@@ -345,6 +424,22 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
   return (
     <div style={{ position: 'fixed', inset: 0, background: FOND, zIndex: 620, display: 'flex', flexDirection: 'column', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
       <style>{STYLE_ANIM}</style>
+      {menuPasCa && e.phase === PHASE_VERIFICATION && (
+        <MenuPasCa inconnu={e.recherche?.statut === RECHERCHE_INCONNU}
+          onCorriger={() => { setMenuPasCa(false); setCorrection(true); }}
+          onAutreCode={() => { setMenuPasCa(false); p.refuser(); }}
+          onPasser={() => { setMenuPasCa(false); p.passer(); }}
+          onFermer={() => setMenuPasCa(false)} />
+      )}
+      {correction && e.phase === PHASE_VERIFICATION && (
+        <CorrigerFiche fiche={e.recherche?.fiche} onFermer={() => setCorrection(false)}
+          onValider={(c) => { p.corriger(c); setCorrection(false); }} />
+      )}
+      {etiquette && depsEtiquette && (
+        <EtiquettePoidsSheet ligne={etiquette.ligne} produitInitial={null} peseeTicket={null} deps={depsEtiquette}
+          onFermer={() => setEtiquette(null)}
+          onEnregistre={() => { setEtiquette(null); p.regleeAutrement(); }} />
+      )}
       {choixRayonOuvert && (
         <ChoixRayon rayons={rayons} actuel={e.recherche?.fiche?.rayon || null} onFermer={() => setChoixRayonOuvert(false)}
           onChoisir={(r) => { p.choisirRayon(r); setChoixRayonOuvert(false); }} />

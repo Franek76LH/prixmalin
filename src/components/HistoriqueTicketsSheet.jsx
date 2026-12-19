@@ -677,6 +677,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
           ligneDepartId={identification.ligneDepartId}
           deps={depsIdentification}
           confiance={confiance}
+          depsEtiquette={depsEtiquettePoids}
           onFermer={finIdentification}
           onRetourAccueil={() => { setIdentification(null); (onRetourAccueil || onClose)?.(); }}
         />

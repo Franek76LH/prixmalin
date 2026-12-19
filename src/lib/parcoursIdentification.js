@@ -27,6 +27,7 @@ import {
   marquerSansCodeBarres,
 } from './scanDepuisHistorique';
 import { divergenceAssociation } from './coherenceAssociation';
+import { appliquerCorrections } from './corrigerFiche';
 
 export const PHASE_CAMERA = 'camera';
 export const PHASE_RECHERCHE = 'recherche';
@@ -154,7 +155,10 @@ export function creerParcoursIdentification({
     texteCaisse: () => titreLigneInconnue(etat.ligne),
 
     // Code lu par la caméra : RECHERCHE SEULE.
-    async codeLu(codeBrut) {
+    // Chantier 283 — `confirme` : le lecteur a déjà lu ce code plusieurs fois de
+    // suite à l'identique (chantier 281) ou l'utilisateur l'a tapé : la
+    // seconde lecture demandée pour un produit « inconnu partout » est acquise.
+    async codeLu(codeBrut, { confirme = false } = {}) {
       if (etat.phase !== PHASE_CAMERA || !etat.ligne) return etat;
       const ligne = etat.ligne;
       // Relecture demandée : même code -> la création devient possible, sans
@@ -179,7 +183,7 @@ export function creerParcoursIdentification({
         const publie = publier({
           phase: PHASE_VERIFICATION,
           recherche,
-          doubleLecture: doubleLectureRequise(recherche) ? { code: recherche.code, relu: false } : null,
+          doubleLecture: doubleLectureRequise(recherche) ? { code: recherche.code, relu: confirme === true } : null,
         });
         // Lot 2 — la proposition de rangement arrive après coup : elle complète
         // la fiche si c'est toujours CE code, sur CETTE ligne, encore affiché.
@@ -208,6 +212,27 @@ export function creerParcoursIdentification({
       const prop = etat.recherche.rangement;
       const range = prop && prop.rayon?.id && prop.rayon.id !== choisi.id ? (prop.nom_generique || null) : (etat.recherche.fiche?.range ?? null);
       return publier({ recherche: { ...etat.recherche, rayonChoisi: choisi, fiche: { ...etat.recherche.fiche, rayon: choisi.nom, range } } });
+    },
+
+    // Chantier 283 — l'utilisateur complète ou corrige le nom, la marque ou le
+    // poids d'un produit INCONNU, d'après l'emballage. N'écrit rien : la fiche
+    // montrée et la fiche créée partiront de ces valeurs. Sans effet pour un
+    // produit déjà dans notre base (une fiche partagée ne se corrige pas ici).
+    corriger(corrections) {
+      if (etat.phase !== PHASE_VERIFICATION || etat.recherche?.statut !== RECHERCHE_INCONNU) return etat;
+      const recherche = appliquerCorrections(etat.recherche, corrections);
+      return recherche === etat.recherche ? etat : publier({ recherche, message: null });
+    },
+
+    // Chantier 283 — la ligne a été réglée par un autre chemin que le scan
+    // (photo de l'étiquette de la barquette : poids et prix au kilo). Elle sort
+    // de la file comme un produit confirmé ; rien n'est écrit ici.
+    regleeAutrement() {
+      if (!etat.ligne || etat.phase === PHASE_ECRITURE || etat.phase === PHASE_SUCCES) return etat;
+      const id = etat.ligne.id;
+      file = file.filter(l => l.id !== id);
+      publier({ confirmes: etat.confirmes + 1, annulable: null });
+      return avancer();
     },
 
     // Chantier 254 — « Non, une seule boîte » / « Si, c'est un lot » : bascule

@@ -782,3 +782,51 @@ describe('chantier 239 — articles identiques : un seul scan', () => {
     expect(p.restantes()).toBe(4);
   });
 });
+
+describe('chantier 283 — écran de vérification sans impasse', () => {
+  const MISES = { id: 'l-mb', libelle_ticket: 'MISE EN BOUCHE BUTTERNUT CHORIZ', statut_validation_produit: 'non_valide', prix_unitaire: 4.9, numero_ligne: 1 };
+  const ENTRECOTE = { id: 'l-en', libelle_ticket: '1XENTRECOTE***', statut_validation_produit: 'non_valide', prix_unitaire: 6.61, numero_ligne: 2 };
+  const p2 = (d) => creerParcoursIdentification({ lignes: [MISES, ENTRECOTE], ligneDepartId: 'l-mb', deps: d, attendre: () => Promise.resolve(), journal: { info: vi.fn() } });
+
+  it('code confirmé par le lecteur (ou tapé) : la seconde lecture est acquise', async () => {
+    const d = deps();
+    const p = p2(d);
+    await p.codeLu('3700009286517', { confirme: true });
+    expect(p.etat().phase).toBe(PHASE_VERIFICATION);
+    expect(p.etat().doubleLecture).toEqual({ code: '3700009286517', relu: true });
+  });
+
+  it('produit inconnu partout : le nom, la marque et le poids tapés partent dans la fiche créée', async () => {
+    const d = deps();
+    const p = p2(d);
+    await p.codeLu('3700009286517', { confirme: true });
+    p.corriger({ nom: 'Mises en bouche chaudes chorizo butternut', marque: 'Mix Buffet', quantite: '4 x 40 g' });
+    expect(p.etat().recherche.fiche).toMatchObject({ marque: 'Mix Buffet', format: '160 g (4 x 40 g)' });
+    rienEcrit(d); // corriger n'écrit rien
+    await p.confirmer();
+    expect(d.creerDepuisCode).toHaveBeenCalledTimes(1);
+    const envoye = d.creerDepuisCode.mock.calls[0][0];
+    expect(envoye.ligneId).toBe('l-mb');
+    expect(envoye.off).toMatchObject({ product_name: 'Mises en bouche chaudes chorizo butternut', brands: 'Mix Buffet', product_quantity: 160, product_quantity_unit: 'g' });
+  });
+
+  it('corriger est sans effet sur un produit déjà dans notre base', async () => {
+    const d = deps(connu());
+    const p = p2(d);
+    await p.codeLu('8712000900045', { confirme: true });
+    const avant = p.etat().recherche;
+    p.corriger({ quantite: '400 g' });
+    expect(p.etat().recherche).toBe(avant);
+  });
+
+  it('barquette pesée réglée par la photo de l\'étiquette : la ligne sort de la file, sans écriture ici', async () => {
+    const d = deps();
+    const p = creerParcoursIdentification({ lignes: [MISES, ENTRECOTE], ligneDepartId: 'l-en', deps: d, attendre: () => Promise.resolve(), journal: { info: vi.fn() } });
+    await p.codeLu('2250328887977'); // code de balance
+    expect(p.etat().phase).toBe(PHASE_REFUS);
+    p.regleeAutrement();
+    expect(p.etat().ligne.id).toBe('l-mb');
+    expect(p.etat().confirmes).toBe(1);
+    rienEcrit(d);
+  });
+});
