@@ -250,7 +250,7 @@ export default function AccueilSimple({
         </Carte>
 
         {/* Chantier 160 — « Économies estimées » : la référence du calcul est dite. */}
-        <Carte onClick={economies.etat === 'vide' ? () => setTab(liste.aAcheter > 0 ? 'compare' : 'list') : (onEconomies || (() => setTab('economies')))}
+        <Carte onClick={economies.etat === 'vide' ? () => setTab(liste.aAcheter > 0 ? 'compare' : 'list') : (onEconomies || (() => setTab('archive')))}
           style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14, background: economies.etat === 'vide' ? T.carte : T.vertPale, boxShadow: economies.etat === 'vide' ? T.ombre : 'none' }}>
           <span style={{ width: 42, height: 42, borderRadius: 13, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 21, flexShrink: 0 }}>💶</span>
           <div style={{ flex: 1, minWidth: 0 }}>

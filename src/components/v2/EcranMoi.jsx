@@ -64,7 +64,7 @@ export default function EcranMoi({
             {email && <div style={{ fontFamily: T.police, fontSize: 12.5, color: T.texteLeger, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{email}</div>}
           </div>
         </div>
-        <button onClick={() => setTab('economies')} style={{ width: '100%', border: 'none', cursor: 'pointer', background: T.vertPale, borderRadius: 14, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}>
+        <button onClick={() => setTab('archive')} style={{ width: '100%', border: 'none', cursor: 'pointer', background: T.vertPale, borderRadius: 14, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}>
           <span style={{ flex: 1 }}>
             <span style={{ display: 'block', fontFamily: T.police, fontWeight: 800, fontSize: 12.5, color: T.vert }}>
               Économies estimées{economies.etat === 'tickets' ? ` · ${economies.nbTickets} ticket${economies.nbTickets > 1 ? 's' : ''}` : ''}
@@ -77,7 +77,7 @@ export default function EcranMoi({
       </div>
 
       <Groupe titre="Mes courses">
-        <Ligne pastille="🧾" libelle="Mes tickets" detail="Tous tes tickets scannés" onClick={() => setTab('archive')} />
+        <Ligne pastille="🧾" libelle="Mes tickets" detail="Tes tickets, leurs articles et l'écart avec les autres magasins" onClick={() => setTab('archive')} />
         <Ligne pastille="📈" libelle="Évolution de mes prix" detail="La courbe de tes produits, et ceux qui baissent" onClick={() => setTab('evolution')} pastilleRouge={nbBaisses} />
         <Ligne pastille="🏷️" libelle="Prix que j'ai relevés" detail="Tous tes prix, ticket par ticket" onClick={onMesPrix} />
         <Ligne pastille="❤️" libelle="Mes favoris" detail="Tes produits préférés (aussi dans Ma liste → ⭐)" onClick={onFavoris} dernier />

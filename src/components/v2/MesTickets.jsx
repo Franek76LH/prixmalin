@@ -8,6 +8,10 @@ import { T } from './theme';
 import { IconeChevron, IconeLoupe, IconeCroix, IconePlus, IconeCoche } from './Icones';
 import { ticketsParMois, bilanTickets, totalTicket, totalLigne, euros } from '../../lib/ticketsCore';
 import { nomDuMois } from '../../lib/economiesCore';
+import { phraseEcart, phraseCompares, bilanEconomiesTickets } from '../../lib/economiesTicketsCore';
+
+// Chantier 298 — moins cher que la moyenne : vert ; plus cher : ambre.
+const couleurEcart = (e) => (e > 0.005 ? T.vert : e < -0.005 ? '#B45309' : T.texteLeger);
 
 const jourLisible = (date) =>
   new Date(date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
@@ -20,6 +24,8 @@ export default function MesTickets({
   onAjouter,
   onSupprimer,
   onScanner,
+  // Chantier 298 — Map (id du ticket -> économie calculée à l'ouverture), ou null tant que ce n'est pas lu.
+  economies = null,
 }) {
   const [recherche, setRecherche] = useState('');
   const [ouvert, setOuvert] = useState(null);
@@ -45,6 +51,7 @@ export default function MesTickets({
 
   const bilan = bilanTickets(archives);
   const mois = ticketsParMois(archives, recherche);
+  const bilanEco = bilanEconomiesTickets(economies);
 
   return (
     <div>
@@ -56,6 +63,21 @@ export default function MesTickets({
           </div>
         ))}
       </div>
+
+      {/* Chantier 298 — l'économie vit ici : plus d'écran « Mes économies » à part. */}
+      {economies && (
+        <div style={{ background: T.vertPale, borderRadius: 16, padding: '12px 14px', marginBottom: 14 }}>
+          <div style={{ fontFamily: T.police, fontSize: 12, fontWeight: 800, color: T.vert }}>Comparé aux autres magasins</div>
+          {bilanEco.economie != null ? (
+            <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 19, color: couleurEcart(bilanEco.economie), marginTop: 2 }}>{phraseEcart(bilanEco.economie)}</div>
+          ) : (
+            <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 16, color: T.texte, marginTop: 2 }}>Pas encore de produit comparable</div>
+          )}
+          <div style={{ fontFamily: T.police, fontSize: 12, color: T.texteDoux, marginTop: 3, lineHeight: 1.4 }}>
+            {bilanEco.nbComparees > 0 ? `Sur ${bilanEco.nbComparees} produit${bilanEco.nbComparees > 1 ? 's' : ''} de tes tickets. ` : ''}Un produit est comparé quand la même marque et le même poids ont un prix relevé dans un autre magasin.
+          </div>
+        </div>
+      )}
 
       <div style={{ position: 'relative', marginBottom: 16 }}>
         <IconeLoupe width={18} height={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: T.texteLeger }} />
@@ -87,6 +109,7 @@ export default function MesTickets({
               const estOuvert = ouvert === arc.id;
               const nbAConfirmer = aConfirmer(arc) || 0;
               const articles = arc.items || [];
+              const eco = economies ? economies.get(arc.id) : null;
               return (
                 <div key={arc.id ?? i} style={{ borderBottom: i === m.tickets.length - 1 ? 'none' : `1px solid ${T.trait}` }}>
                   <button onClick={() => { setOuvert(estOuvert ? null : arc.id); setASupprimer(null); }} aria-expanded={estOuvert}
@@ -97,6 +120,11 @@ export default function MesTickets({
                       <span style={{ display: 'block', fontFamily: T.police, fontSize: 12.5, color: T.texteLeger, marginTop: 1 }}>
                         {jourLisible(arc.date)} · {articles.length} article{articles.length > 1 ? 's' : ''}
                       </span>
+                      {eco && (
+                        <span style={{ display: 'block', fontFamily: T.police, fontSize: 12, fontWeight: 800, color: eco.economie != null ? couleurEcart(eco.economie) : T.texteLeger, marginTop: 2 }}>
+                          {phraseCompares(eco)}{eco.economie != null ? ` · ${phraseEcart(eco.economie)}` : ''}
+                        </span>
+                      )}
                       {nbAConfirmer > 0 && (
                         <span style={{ display: 'inline-block', marginTop: 5, background: T.bleuPale, color: T.bleu, borderRadius: 99, padding: '2px 9px', fontFamily: T.police, fontWeight: 800, fontSize: 11 }}>
                           {nbAConfirmer} produit{nbAConfirmer > 1 ? 's' : ''} à confirmer
@@ -136,6 +164,20 @@ export default function MesTickets({
                           </div>
                         );
                       })}
+                      {eco && eco.lignes.length > 0 && (
+                        <div style={{ borderTop: `1px solid ${T.trait}`, paddingTop: 10, marginBottom: 10 }}>
+                          <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 12.5, color: T.texte, marginBottom: 4 }}>Comparé aux autres magasins</div>
+                          {eco.lignes.map((l, k) => (
+                            <div key={k} style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '5px 0' }}>
+                              <span style={{ flex: 1, minWidth: 0 }}>
+                                <span style={{ display: 'block', fontFamily: T.police, fontWeight: 700, fontSize: 12.5, color: T.texte }}>{l.libelle}{l.quantite > 1 ? ` × ${l.quantite}` : ''}</span>
+                                <span style={{ display: 'block', fontFamily: T.police, fontSize: 11.5, color: T.texteLeger }}>Payé {euros(l.prixPaye)} · moyenne ailleurs {euros(l.reference)}</span>
+                              </span>
+                              <span style={{ fontFamily: T.police, fontWeight: 800, fontSize: 12, color: couleurEcart(l.ecart), flexShrink: 0, textAlign: 'right' }}>{phraseEcart(l.ecart).replace(' que la moyenne', '')}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {onSupprimer && (
                         <div style={{ borderTop: `1px solid ${T.trait}`, paddingTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
                           {aSupprimer === arc.id ? (

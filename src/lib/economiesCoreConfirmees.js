@@ -36,7 +36,7 @@ export function calculerEconomiesConfirmeesCore(lignes) {
 // chargerPrixComparables (#56.1) — logique de matching partagée par
 // chargerEtCalculerEconomiesConfirmeesCore (tout l'historique) et
 // calculerRealizedSavingTicket (#56.6, un seul ticket), jamais dupliquée.
-async function enrichirAvecReferenceMarche(prixRows) {
+export async function enrichirAvecReferenceMarche(prixRows) {
   const produitIds = [...new Set(prixRows.map(p => p.produit_id))];
   const cutoffISO = new Date(Date.now() - JOURS_MOYENNE * 86400000).toISOString();
   const comparables = await chargerPrixComparables(produitIds, { staleCutoffISO: cutoffISO });

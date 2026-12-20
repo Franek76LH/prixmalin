@@ -77,6 +77,7 @@ import ListeCourses from "./components/v2/ListeCourses";
 // Chantier 126 — produits de la liste en texte libre : fiches proposées.
 import ProduitsARelier from "./components/v2/ProduitsARelier";
 import MesTickets from "./components/v2/MesTickets";
+import { chargerEconomiesTickets, associerAuxArchives } from "./lib/economiesTicketsCore";
 import PageDeGarde from "./components/v2/PageDeGarde";
 import VerificationTicket from "./components/v2/VerificationTicket";
 import { archiveDejaPresente, totalPayeTicket } from "./lib/ticketsCore";
@@ -7365,6 +7366,15 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
 
 // ── ARCHIVE TAB ───────────────────────────────────────────────────────────────
 function ArchiveTab({ archives, onDelete, onAddToList, priceDB, onImport, onSavePrice, produitsRef = [], libelleVersNomProduit = {}, onLibelleResolu, estFrancois = false, accesAvance = false, onOuvrirHistoriqueTickets = null }) {
+  // Chantier 298 — l'économie de chaque ticket, calculée à l'ouverture avec les
+  // prix du moment (lecture seule). null tant que ce n'est pas lu, ou en cas d'échec.
+  const [ticketsCoreEco, setTicketsCoreEco] = useState(null);
+  useEffect(() => {
+    let vivant = true;
+    chargerEconomiesTickets().then(r => { if (vivant) setTicketsCoreEco(r); }).catch(e => console.error("[economies-tickets]", e?.message));
+    return () => { vivant = false; };
+  }, [archives.length]);
+  const economiesTickets = useMemo(() => (ticketsCoreEco ? associerAuxArchives(archives, ticketsCoreEco) : null), [archives, ticketsCoreEco]);
   // Chantier 1 — affichage seulement : si la ligne de ticket correspondante
   // est rattachée à un produit Core (résolu au chargement dans App, via
   // lignes_ticket.produit_id), on montre nom_reference à la place du libellé
@@ -7626,7 +7636,7 @@ function ArchiveTab({ archives, onDelete, onAddToList, priceDB, onImport, onSave
         ))}
       </div>
       {subTab === "tickets" && (
-        <MesTickets archives={archives} nomAffiche={nomAffiche}
+        <MesTickets archives={archives} nomAffiche={nomAffiche} economies={economiesTickets}
           aConfirmer={arc => comptesAConfirmer.get(jourArchive(arc.date)) || 0}
           onCorriger={(arc,item,j)=>setCorrectionCible({arc,item,cleLigne:`${arc.id}_${j}`})}
           onAjouter={onAddToList} onSupprimer={onDelete} />
@@ -12604,6 +12614,7 @@ export default function App() {
             addItem(newItem);
             showAppToast(`✓ ${arcItem.product} ajouté à ta liste`);
           }}/>}
+          {/* Chantier 298 — « Mes économies » a rejoint « Mes tickets » : plus aucun chemin n'y mène. */}
           {loaded && tab==="economies" && <EcranEconomies archives={archives} onScanner={handleFlash}/>}
           {loaded && tab==="evolution" && <EcranEvolutionPrix evolution={evolutionPrix} onScanner={handleFlash}/>}
           {/* #56.3b — jamais rendu pour un non-admin, même si tab="rejets" traîne en state */}
