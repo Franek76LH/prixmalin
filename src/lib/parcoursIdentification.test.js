@@ -1,3 +1,4 @@
+import { ligneDejaSurCeProduit, messageDejaSurCeProduit } from './parcoursIdentification';
 import { describe, it, expect, vi } from 'vitest';
 import {
   creerParcoursIdentification, fileDepuis, doubleLectureRequise, AVERTISSEMENT_AUCUNE_INFO,
@@ -179,6 +180,7 @@ describe('(4) enchaînement automatique puis « Ticket complet »', () => {
       expect(p.etat().phase).toBe(PHASE_CAMERA);
       expect(p.etat().ligne.id).toBe(attendue);
       await p.codeLu('8712000900045');
+      p.accepterDoublon(); // chantier 289 : ce test range le même code sur trois lignes différentes, exprès
       await p.confirmer();
     }
     expect(vus).toEqual([PHASE_SUCCES, PHASE_SUCCES, PHASE_SUCCES]); // le ✓ animé passe à chaque fois
@@ -828,5 +830,47 @@ describe('chantier 283 — écran de vérification sans impasse', () => {
     expect(p.etat().ligne.id).toBe('l-mb');
     expect(p.etat().confirmes).toBe(1);
     rienEcrit(d);
+  });
+});
+
+describe('chantier 289 — même produit scanné sur deux lignes différentes du ticket (lardons / mises en bouche, 20/12)', () => {
+  const LARDONS = { id: 'l-la', libelle_ticket: 'LARDON SUP FUME MAXI FORMAT VP', statut_validation_produit: 'non_valide', prix_unitaire: 3.15, numero_ligne: 1 };
+  const MISES = { id: 'l-mb', libelle_ticket: 'MISE EN BOUCHE BUTTERNUT CHORIZ', statut_validation_produit: 'non_valide', prix_unitaire: 4.9, numero_ligne: 2 };
+  const lancer = (lignes, depart, d) => creerParcoursIdentification({ lignes, ligneDepartId: depart, deps: d, attendre: () => Promise.resolve(), journal: { info: vi.fn() } });
+
+  it('dans la même séance : le second scan du même code est arrêté, rien n\'est écrit sans oui explicite', async () => {
+    const d = deps(connu());
+    const p = lancer([LARDONS, MISES], 'l-la', d);
+    await p.codeLu('8712000900045', { confirme: true });
+    expect(p.etat().doublon).toBeNull();
+    await p.confirmer();
+    expect(d.relier).toHaveBeenCalledTimes(1);
+    expect(p.etat().ligne.id).toBe('l-mb');
+    await p.codeLu('8712000900045', { confirme: true });
+    expect(p.etat().doublon.message).toMatch(/LARDON SUP FUME MAXI FORMAT VP/);
+    expect(p.etat().doublon.message).toMatch(/3,15 €/);
+    await p.confirmer();
+    expect(d.relier).toHaveBeenCalledTimes(1); // toujours une seule écriture
+    expect(p.etat().phase).toBe(PHASE_VERIFICATION);
+    p.accepterDoublon();
+    await p.confirmer();
+    expect(d.relier).toHaveBeenCalledTimes(2); // oui explicite : l'écriture part
+  });
+
+  it('ligne déjà rangée avant la séance : reconnue par son produit', () => {
+    const v = BIERE;
+    const dejaRangee = { ...LARDONS, statut_validation_produit: 'valide', variante_produit_id: v.id };
+    const r = { statut: 'connu', code: '8712000900045', variante: v };
+    expect(ligneDejaSurCeProduit({ lignes: [dejaRangee, MISES], ligne: MISES, recherche: r })?.id).toBe('l-la');
+    expect(messageDejaSurCeProduit(dejaRangee)).toMatch(/déjà rangé ce produit/);
+  });
+
+  it('deux lignes au MÊME texte de caisse (deux entrecôtes) : normal, on ne dit rien', () => {
+    const v = BIERE;
+    const a = { id: 'a', libelle_ticket: '1XENTRECOTE***', variante_produit_id: v.id };
+    const b = { id: 'b', libelle_ticket: '1XENTRECOTE***' };
+    expect(ligneDejaSurCeProduit({ lignes: [a, b], ligne: b, recherche: { code: 'x', variante: v } })).toBeNull();
+    expect(ligneDejaSurCeProduit({ lignes: [a, b], ligne: b, recherche: null })).toBeNull();
+    expect(ligneDejaSurCeProduit({ lignes: null, ligne: b, recherche: { code: 'x', variante: { id: 'autre' } } })).toBeNull();
   });
 });

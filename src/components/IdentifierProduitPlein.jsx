@@ -351,6 +351,13 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
             {relu && <div style={{ marginTop: 6, color: '#9FE3B4' }}>✓ Code relu à l'identique.</div>}
           </div>
         )}
+        {/* Chantier 289 — ce produit est déjà rangé sur une autre ligne du ticket. */}
+        {e.doublon && !e.doublonAccepte && (
+          <div role="alert" style={{ background: 'rgba(214,69,69,0.22)', border: '2px solid #FF6B6B', borderRadius: 14, padding: '14px 14px', fontFamily: F, color: '#fff' }}>
+            <div style={{ fontWeight: 900, fontSize: 17, marginBottom: 6 }}>✋ Même produit que tout à l'heure</div>
+            <div style={{ fontWeight: 700, fontSize: 14.5, lineHeight: 1.4 }}>{e.doublon.message}</div>
+          </div>
+        )}
         {ligneDifferente && (
           <div role="alert" style={{ fontFamily: F, fontSize: 14, fontWeight: 800, color: '#FFD27A', background: 'rgba(255,176,32,0.12)', border: '1px solid rgba(255,176,32,0.4)', borderRadius: 12, padding: '10px 12px', lineHeight: 1.4 }}>
             ⚠ {ligneDifferente}
@@ -373,7 +380,17 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 'auto' }}>
-            <GrosBouton couleur={VERT} onClick={() => p.confirmer()} desactive={ecriture}>{ecriture ? 'Enregistrement…' : '✓ C\'est bien ça'}</GrosBouton>
+            {e.doublon && !e.doublonAccepte ? (
+              <>
+                <GrosBouton couleur={BLEU} onClick={() => p.refuser()}>📷 Oups — scanner le bon produit</GrosBouton>
+                <button onClick={() => p.accepterDoublon()}
+                  style={{ width: '100%', padding: '14px 16px', borderRadius: 14, border: '1.5px solid rgba(255,255,255,0.35)', background: 'transparent', color: '#fff', fontFamily: F, fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>
+                  Non, j'ai bien acheté ce produit deux fois
+                </button>
+              </>
+            ) : (
+              <GrosBouton couleur={VERT} onClick={() => p.confirmer()} desactive={ecriture}>{ecriture ? 'Enregistrement…' : '✓ C\'est bien ça'}</GrosBouton>
+            )}
             <GrosBouton couleur="#7A2E2E" onClick={() => setMenuPasCa(true)} desactive={ecriture}>✗ Ce n'est pas ça</GrosBouton>
             {!ecriture && <LienDiscret onClick={() => p.sansCodeBarres()}>{LIBELLE_SANS_CODE}</LienDiscret>}
           </div>

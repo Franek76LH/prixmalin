@@ -63,6 +63,29 @@ export function avertissementLigneDifferente(texteCaisse, fiche, texteLecteur = 
   return `Ce produit ne ressemble pas à la ligne du ticket « ${String(texteCaisse).trim()} ». Vérifie bien avant de confirmer.`;
 }
 
+// Chantier 289 (20/12/2026) — même code scanné sur DEUX lignes différentes du
+// même ticket. François a scanné deux fois le paquet de lardons : une fois sur
+// la ligne des lardons, une fois sur celle des mises en bouche (faux prix de
+// 4,90 € au comparateur, fausse mémoire d'enseigne). Deux lignes au MÊME texte
+// de caisse (deux entrecôtes) sont normales : on ne dit rien. Rend la ligne
+// déjà rangée sur ce produit, ou null. Pure.
+const texteLigne = (l) => String(l?.libelle_ticket || l?.libelle_brut || '').trim().toLowerCase().replace(/\s+/g, ' ');
+export function ligneDejaSurCeProduit({ lignes, ligne, recherche, session = null }) {
+  if (!ligne || !recherche) return null;
+  const moi = texteLigne(ligne);
+  const autre = (l) => l && l.id !== ligne.id && texteLigne(l) && texteLigne(l) !== moi;
+  const parSession = session && recherche.code ? session.get(recherche.code) : null;
+  if (autre(parSession)) return parSession;
+  const idVariante = recherche.variante?.id;
+  if (!idVariante) return null;
+  return (Array.isArray(lignes) ? lignes : []).find((l) => autre(l) && l.variante_produit_id === idVariante) || null;
+}
+export function messageDejaSurCeProduit(autre) {
+  if (!autre) return null;
+  const prix = Number(autre.prix_unitaire);
+  return `Tu as déjà rangé ce produit sur une autre ligne de ce ticket : « ${String(autre.libelle_ticket || autre.libelle_brut || '').trim()} »${Number.isFinite(prix) && prix > 0 ? ` (${prix.toFixed(2).replace('.', ',')} €)` : ''}. Tu as sûrement scanné deux fois le même paquet.`;
+}
+
 export function doubleLectureRequise(recherche) {
   return recherche?.statut === RECHERCHE_INCONNU && recherche?.fiche?.source === SOURCE_AUCUNE;
 }
@@ -101,6 +124,8 @@ export function creerParcoursIdentification({
   journal = console,
 }) {
   let file = fileDepuis(lignes, ligneDepartId);
+  // Chantier 289 — codes confirmés pendant cette séance : code -> ligne.
+  const codesConfirmes = new Map();
   let etat = {
     phase: file.length ? PHASE_CAMERA : PHASE_FIN,
     ligne: file[0] || null,
@@ -116,6 +141,10 @@ export function creerParcoursIdentification({
     // Cas « aucune info » : { code, relu } — relu = seconde lecture identique.
     doubleLecture: null,
     attenteRelecture: false, // caméra rouverte pour relire le même code
+    // Chantier 289 — { message } quand ce produit est déjà rangé sur une AUTRE
+    // ligne du ticket ; la confirmation exige alors un oui explicite.
+    doublon: null,
+    doublonAccepte: false,
   };
   // Incrémenté à chaque changement de ligne imposé (annulation) : une pause
   // de ✓ animé en cours ne doit pas ensuite faire avancer la mauvaise ligne.
@@ -171,7 +200,7 @@ export function creerParcoursIdentification({
           return publier({ phase: PHASE_VERIFICATION, attenteRelecture: false, doubleLecture: { ...etat.doubleLecture, relu: true }, message: null });
         }
       }
-      publier({ phase: PHASE_RECHERCHE, message: null, annulable: null, attenteRelecture: false, doubleLecture: null });
+      publier({ phase: PHASE_RECHERCHE, message: null, annulable: null, attenteRelecture: false, doubleLecture: null, doublon: null, doublonAccepte: false });
       let recherche;
       try {
         recherche = await rechercherScanLigne({ ligne, codeBrut, deps, photoPourConnu: true });
@@ -180,9 +209,12 @@ export function creerParcoursIdentification({
       }
       if (etat.ligne !== ligne) return etat; // ligne changée entre-temps
       if (recherche.statut === RECHERCHE_CONNU || recherche.statut === RECHERCHE_INCONNU) {
+        const autreLigne = ligneDejaSurCeProduit({ lignes, ligne, recherche, session: codesConfirmes });
         const publie = publier({
           phase: PHASE_VERIFICATION,
           recherche,
+          doublon: autreLigne ? { message: messageDejaSurCeProduit(autreLigne) } : null,
+          doublonAccepte: false,
           doubleLecture: doubleLectureRequise(recherche) ? { code: recherche.code, relu: confirme === true } : null,
         });
         // Lot 2 — la proposition de rangement arrive après coup : elle complète
@@ -245,8 +277,16 @@ export function creerParcoursIdentification({
     },
 
     // « ✓ C'est bien ça » — SEUL geste qui écrit.
+    // Chantier 289 — « oui, j'ai bien acheté ce produit deux fois ».
+    accepterDoublon() {
+      if (etat.phase !== PHASE_VERIFICATION || !etat.doublon) return etat;
+      return publier({ doublonAccepte: true });
+    },
+
     async confirmer() {
       if (etat.phase !== PHASE_VERIFICATION || !etat.recherche) return etat;
+      // Chantier 289 — produit déjà rangé sur une autre ligne : pas d'écriture sans oui explicite.
+      if (etat.doublon && !etat.doublonAccepte) return etat;
       // « aucune info » : PAS d'écriture sans seconde lecture identique.
       if (doubleLectureRequise(etat.recherche) && !(etat.doubleLecture?.relu === true && etat.doubleLecture.code === etat.recherche.code)) {
         return etat;
@@ -277,6 +317,7 @@ export function creerParcoursIdentification({
         // Rien d'écrit : retour sur la même fiche, avec le message.
         return publier({ phase: PHASE_VERIFICATION, message: r?.message || 'Indisponible pour le moment.' });
       }
+      if (recherche.code) codesConfirmes.set(recherche.code, ligne);
       // Chantier 239 — les lignes identiques encore à identifier sont reliées au
       // MÊME produit, par la même écriture que le scan d'une ligne connue.
       const cible = r.variante?.id && r.variante?.produit_id
