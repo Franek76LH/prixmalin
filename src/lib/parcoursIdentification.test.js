@@ -874,3 +874,28 @@ describe('chantier 289 — même produit scanné sur deux lignes différentes du
     expect(ligneDejaSurCeProduit({ lignes: null, ligne: b, recherche: { code: 'x', variante: { id: 'autre' } } })).toBeNull();
   });
 });
+
+describe('chantier 291 — un produit à la fois : retour à la liste après le produit choisi', () => {
+  it('seule la ligne choisie est traitée ; après le ✓ le parcours est fini, sans passer à la suivante', async () => {
+    const d = deps(connu());
+    const p = creerParcoursIdentification({ lignes: TICKET, ligneDepartId: 'l-rum', deps: d, uneParUne: true, attendre: () => Promise.resolve(), journal: { info: vi.fn() } });
+    expect(p.etat().ligne.id).toBe('l-rum');
+    expect(p.position()).toEqual({ rang: 1, total: 1 });
+    await p.codeLu('8712000900045');
+    await p.confirmer();
+    expect(d.relier).toHaveBeenCalledTimes(1);
+    expect(p.etat().phase).toBe(PHASE_FIN);
+    expect(p.etat().annulable?.libelle).toBeTruthy(); // nom du produit rangé, pour le bandeau de la liste
+  });
+  it('« Passer » ramène aussi à la liste, sans rien écrire', () => {
+    const d = deps(connu());
+    const p = creerParcoursIdentification({ lignes: TICKET, ligneDepartId: 'l-chou', deps: d, uneParUne: true, attendre: () => Promise.resolve(), journal: { info: vi.fn() } });
+    p.passer();
+    expect(p.etat().phase).toBe(PHASE_FIN);
+    rienEcrit(d);
+  });
+  it('sans l\'option, l\'enchaînement d\'avant est inchangé', () => {
+    const p = parcours(deps(connu()));
+    expect(p.position()).toEqual({ rang: 1, total: 3 });
+  });
+});

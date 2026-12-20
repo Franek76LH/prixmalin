@@ -333,9 +333,10 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
 
   // Retour de l'écran plein : relecture du ticket et des compteurs EN BASE
   // (qui fait foi), ligne suivante à identifier mise en évidence.
-  const finIdentification = async () => {
+  const finIdentification = async (fin = null) => {
     setIdentification(null);
-    setRetour(null);
+    // Chantier 291 — retour à la liste après UN produit : on dit ce qui vient d'être rangé.
+    setRetour(fin?.range ? { ton: 'succes', titre: `✓ Rangé : ${fin.range}`, detail: 'Une erreur ? Ouvre « Déjà rangés », puis « Ce n\'est pas ça ? ».' } : null);
     if (!ticketOuvert) return;
     const d = await rechargerDetail(ticketOuvert.id);
     const suivante = d?.lignes?.find(estAIdentifier)?.id ?? null;
@@ -716,6 +717,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
           deps={depsIdentification}
           confiance={confiance}
           depsEtiquette={depsEtiquettePoids}
+          uneParUne
           onFermer={finIdentification}
           onRetourAccueil={() => { setIdentification(null); (onRetourAccueil || onClose)?.(); }}
         />

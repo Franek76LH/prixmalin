@@ -122,8 +122,15 @@ export function creerParcoursIdentification({
   confiance = null,
   attendre = (ms) => new Promise(r => setTimeout(r, ms)),
   journal = console,
+  // Chantier 291 (20/12/2026) — UN produit à la fois : après le produit choisi,
+  // on revient à la liste au lieu d'enchaîner sur la ligne suivante, appareil
+  // photo ouvert. Constat de François : dans l'enchaînement on perd le fil, et
+  // on range le paquet qu'on a en main sur la ligne suivante (les lardons sur
+  // les mises en bouche, le 20/12).
+  uneParUne = false,
 }) {
   let file = fileDepuis(lignes, ligneDepartId);
+  if (uneParUne) file = file.filter(l => l.id === ligneDepartId);
   // Chantier 289 — codes confirmés pendant cette séance : code -> ligne.
   const codesConfirmes = new Map();
   let etat = {

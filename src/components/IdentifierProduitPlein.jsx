@@ -153,10 +153,10 @@ function MenuPasCa({ inconnu, onCorriger, onAutreCode, onPasser, onFermer }) {
   );
 }
 
-export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, confiance = null, onFermer, onRetourAccueil, depsEtiquette = null }) {
+export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, confiance = null, onFermer, onRetourAccueil, depsEtiquette = null, uneParUne = false }) {
   const [etat, setEtat] = useState(null);
   // Un seul parcours pour toute la vie de l'écran (initialisation paresseuse).
-  const [p] = useState(() => creerParcoursIdentification({ lignes, ligneDepartId, deps, confiance, onChange: (x) => setEtat(x) }));
+  const [p] = useState(() => creerParcoursIdentification({ lignes, ligneDepartId, deps, confiance, uneParUne, onChange: (x) => setEtat(x) }));
   const e = etat || p.etat();
   const [imageFigee, setImageFigee] = useState(null);
   const [erreurCamera, setErreurCamera] = useState(null);
@@ -176,6 +176,17 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
       setRayons([]);
     }
   };
+
+  // Chantier 291 — un produit à la fois : le produit traité, retour à la liste
+  // (avec le nom du produit rangé, pour le bandeau de confirmation).
+  const libelleRange = e.annulable?.libelle || e.propose?.libelle || null;
+  const [dernierRange, setDernierRange] = useState(null);
+  if (libelleRange && libelleRange !== dernierRange) setDernierRange(libelleRange);
+  const finUneParUne = uneParUne && e.phase === PHASE_FIN;
+  useEffect(() => {
+    if (finUneParUne) onFermer?.({ range: dernierRange });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finUneParUne]);
 
   // « ↩ Annuler » : 8 s puis disparition.
   const idAnnulable = e.annulable?.ligneId ?? null;
