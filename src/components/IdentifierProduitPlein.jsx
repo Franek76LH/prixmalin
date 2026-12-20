@@ -216,7 +216,8 @@ export default function IdentifierProduitPlein({ lignes, ligneDepartId, deps, co
     <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontFamily: F, fontSize: 11, fontWeight: 900, color: GRIS_TEXTE, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-          {ligne ? `Ligne ${rang} / ${total}` : 'Identifier ce produit'}
+          {/* Un produit à la fois (291) : « Ligne 1 / 1 » ne dit rien, on ne compte que s'il y en a plusieurs. */}
+          {ligne && total > 1 ? `Ligne ${rang} / ${total}` : 'Identifier ce produit'}
         </span>
         {e.annulable && (
           <button onClick={() => p.annuler()}
