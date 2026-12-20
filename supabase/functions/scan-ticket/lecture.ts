@@ -176,11 +176,15 @@ export const CONSIGNE_LIEU_DIT = `
 // remis à l'identique par completerChampsOmis : l'app reçoit les mêmes champs.
 export const CONSIGNE_ECRITURE_COMPACTE = `
 
-ÉCRITURE COMPACTE (pour répondre vite — ne change RIEN aux règles ci-dessus, seulement la façon d'écrire le JSON) :
+ÉCRITURE COMPACTE (pour répondre vite — ne change RIEN aux règles ci-dessus : mêmes valeurs, mêmes décisions, seulement moins de caractères) :
 - JSON sur le moins de caractères possible : aucune indentation, aucun espace inutile, un objet de "products" par ligne.
-- Dans un objet de "products", N'ÉCRIS PAS un champ quand il vaut sa valeur par défaut : "brand" vide, "format" vide, "quantite_nette" / "unite_quantite" / "nombre_unites" à null, "qty" à 1, "remise" à 0. Un champ absent sera compris comme cette valeur par défaut.
+- Dans CHAQUE objet de "products", écris TOUJOURS "libelle_ticket", "name", "confiance" et "unit_price".
+- "brand" : écris-le CHAQUE FOIS qu'une marque est imprimée dans le libellé, exactement comme tu le ferais sans écriture compacte (ex. "CHIPS CHEDDAR TYRRELS 150G" -> "brand":"Tyrrels" ; "VITTEL 6X1.5L" -> "brand":"Vittel"). Ne l'omets QUE si aucune marque n'est imprimée.
+- "format", "quantite_nette", "unite_quantite", "nombre_unites" : écris-les CHAQUE FOIS qu'un format est imprimé dans le libellé (ex. "3X20CL" -> "format":"3X20CL","quantite_nette":20,"unite_quantite":"cl","nombre_unites":3). Ne les omets QUE si aucun format n'est imprimé.
+- "qty" : ne l'écris que s'il est différent de 1. RAPPEL : un conditionnement imprimé dans le LIBELLÉ ("3X20CL", "4X100G", "6X1.5L") n'est JAMAIS une quantité achetée, c'est "nombre_unites". "qty" ne vient que d'un multiplicateur de PRIX (ex. "1,07 x 2"), selon les règles ci-dessus.
+- "remise" : ne l'écris que si elle est différente de 0.
 - N'écris JAMAIS "price" (toujours égal à "unit_price"). N'écris "total" que si "qty" est différent de 1.
-- Écris TOUJOURS "libelle_ticket", "name", "confiance" et "unit_price".
+- "confiance" : mêmes critères que plus haut. L'écriture compacte ne rend aucune ligne moins sûre : "haute" reste "haute".
 - À la racine, écris TOUJOURS tous les champs de l'exemple, même vides ou null.`;
 
 // Remet les champs que l'écriture compacte n'écrit pas. Ne change jamais une
@@ -230,7 +234,8 @@ export function construirePromptTicket({
   nomFidele = true,
   lieuDit = true,
   // Essai du 19/12 : 28 s au lieu de 45, mais les marques ne sont plus écrites et
-  // « 3X20CL » est pris pour une quantité. Gardée ÉTEINTE tant que ce n'est pas réglé.
+  // « 3X20CL » est pris pour une quantité. Consigne réécrite le 20/12 (chantier 295) ;
+  // gardée ÉTEINTE tant qu'un essai ne l'a pas validée.
   ecritureCompacte = false,
 }: { nbImages: number; isMulti: boolean; refProducts?: ProduitRef[]; antiInvention?: boolean; consignesImport?: boolean; remiseDeLigne?: boolean; articlesAvecRemise?: boolean; articlePese?: boolean; nomFidele?: boolean; lieuDit?: boolean; ecritureCompacte?: boolean }): string {
   // Ajouts v14 : chaîne vide hors import, donc texte inchangé pour un scan photo.
