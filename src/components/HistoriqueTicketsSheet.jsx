@@ -289,13 +289,16 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
   // Chantier 169 — « Pas de code-barres » directement depuis la liste du ticket
   // (constat François, 21/11 : persil, oignon, clémentines — le bouton n'était
   // visible qu'après avoir ouvert la caméra). Échec -> message, rien ne bouge.
-  const pasDeCode = async (ligne) => {
+  // Chantier 292 — même geste pour « Je n'ai plus le produit » : la ligne est
+  // mise de côté, rien n'est enregistré au catalogue ni au comparateur.
+  const pasDeCode = async (ligne, raison = null) => {
     if (!ticketOuvert) return;
     setRetour(null);
     setEnCours('Un instant…');
     try {
       const r = await marquerSansCodeBarres({ ligneId: ligne.id, valeur: true, deps: depsIdentification });
       if (!r.ok) { setRetour({ ton: 'erreur', titre: r.message }); return; }
+      if (raison) setRetour({ ton: 'succes', titre: `Mis de côté : ${titreLigneInconnue(ligne)}`, detail: 'Rien n\'a été enregistré. Tu le retrouves en bas, dans « Mis de côté ».' });
       await rechargerDetail(ticketOuvert.id);
       chargerLignesAIdentifier(userId).then(l => { if (!l.error) { setComptes(compterAIdentifierParTicket(l.data)); onCompteChange?.(l.data.length); } });
     } finally {
@@ -612,10 +615,16 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
                     style={{ width: '100%', padding: '13px', border: 'none', borderRadius: 10, background: enCours ? '#ccc' : BLEU, color: '#fff', fontFamily: F, fontWeight: 900, fontSize: 15, cursor: 'pointer' }}>
                     📷 Scanner le code-barres
                   </button>
-                  <button onClick={() => pasDeCode(l)} disabled={!!enCours}
-                    style={{ display: 'block', width: '100%', marginTop: 8, padding: '4px 0', border: 'none', background: 'none', color: enCours ? '#999' : GRIS, fontFamily: F, fontWeight: 800, fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}>
-                    Pas de code-barres (fruits, légumes, vrac…)
-                  </button>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <button onClick={() => pasDeCode(l, 'plus_le_produit')} disabled={!!enCours}
+                      style={{ flex: 1, padding: '10px 6px', border: '1.5px solid #C9CDD3', borderRadius: 10, background: '#fff', color: enCours ? '#999' : '#444', fontFamily: F, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
+                      Je n'ai plus le produit
+                    </button>
+                    <button onClick={() => pasDeCode(l, 'pas_de_code')} disabled={!!enCours}
+                      style={{ flex: 1, padding: '10px 6px', border: '1.5px solid #C9CDD3', borderRadius: 10, background: '#fff', color: enCours ? '#999' : '#444', fontFamily: F, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
+                      Pas de code-barres
+                    </button>
+                  </div>
                   {boutonEtiquette(l)}
                 </div>
                 {blocAnnulable(l)}
@@ -642,7 +651,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
             <div style={{ marginTop: 14 }}>
               <button onClick={() => setSansCodeOuvert(o => !o)}
                 style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', borderTop: '1px solid #e4e4e4', padding: '12px 2px', fontFamily: F, fontWeight: 800, fontSize: 13, color: '#555', cursor: 'pointer' }}>
-                {sansCodeOuvert ? '▾' : '▸'} Sans code-barres ({sansCode.length})
+                {sansCodeOuvert ? '▾' : '▸'} Mis de côté ({sansCode.length}) <span style={{ fontWeight: 700, color: GRIS }}>— sans code-barres, ou produit que tu n'as plus</span>
               </button>
               {sansCodeOuvert && sansCode.map(l => (
                 <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', marginBottom: 6, background: '#fff', border: '1px solid #eee', borderRadius: 10, opacity: 0.85 }}>
@@ -650,7 +659,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
                     <div style={{ fontFamily: F, fontWeight: 800, fontSize: 13, color: TEXTE }}>{titreLigneInconnue(l)}</div>
                     <button onClick={() => finalementUnCode(l)} disabled={!!enCours}
                       style={{ background: 'none', border: 'none', padding: 0, marginTop: 2, fontFamily: F, fontWeight: 800, fontSize: 11, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }}>
-                      Finalement j'ai un code
+                      Finalement je peux le scanner
                     </button>
                     {boutonEtiquette(l, l.produit_id ? detail?.produits?.[l.produit_id] : null, l.variante_produit_id ? detail?.variantes?.[l.variante_produit_id] : null, true)}
                   </div>
