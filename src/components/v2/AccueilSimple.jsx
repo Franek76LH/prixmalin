@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { T } from './theme';
 import { IconeLoupe, IconeChevron, IconeMicro } from './Icones';
 import DefiCommunaute from './DefiCommunaute';
-import { alertesBaisse, phraseBaisse, titreAlerteBaisse } from '../../lib/evolutionPrixCore';
+import { alertesBaisse, lignesAlerteBaisse, titreAlerteBaisse } from '../../lib/evolutionPrixCore';
 import {
   apercuListe, actionPrincipale, montrerModeDemploi, carteEconomies,
   ACTION_COMMENCER_LISTE,
@@ -202,9 +202,12 @@ export default function AccueilSimple({
                 {titreAlerteBaisse(enBaisse)}
                 {enBaisse.some(p => p.exemple) && <span style={{ marginLeft: 8, background: T.jaune, color: T.texte, borderRadius: 6, padding: '1px 7px', fontSize: 10.5, fontWeight: 900, verticalAlign: 'middle' }}>EXEMPLE</span>}
               </div>
-              <div style={{ fontFamily: T.police, fontSize: 12.5, color: T.texteDoux, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {enBaisse.length === 1 ? phraseBaisse(enBaisse[0]) : `${enBaisse[0].produit} : ${phraseBaisse(enBaisse[0])}`}
-              </div>
+              {/* Chantier 297 — où et quand, sur deux lignes entières (plus de texte coupé). */}
+              {lignesAlerteBaisse(enBaisse[0]).map((ligne, i) => (
+                <div key={i} style={{ fontFamily: T.police, fontSize: 12.5, color: i === 0 ? T.texte : T.texteDoux, fontWeight: i === 0 ? 800 : 400, marginTop: 2, lineHeight: 1.35 }}>
+                  {i === 0 && enBaisse.length > 1 ? `${enBaisse[0].produit} : ${ligne}` : ligne}
+                </div>
+              ))}
             </div>
             <IconeChevron width={20} height={20} style={{ color: T.vert, flexShrink: 0 }} />
           </Carte>

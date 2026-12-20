@@ -77,6 +77,20 @@ export function phraseBaisse(p) {
   return `${prixFr(b.avant)} → ${prixFr(b.apres)}${ou} (−${Math.round(Number(b.pct))} %)`;
 }
 
+// Chantier 297 — l'alerte de l'accueil en deux lignes : les prix avec leurs
+// dates, puis où et quel produit (marque, poids). Jamais qui a relevé.
+const jourCourt = (d) => (d && !Number.isNaN(new Date(d).getTime()) ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : null);
+export function lignesAlerteBaisse(p) {
+  const b = p?.baisse;
+  if (!b) return [];
+  const duMagasin = pointsDuMagasin(p.points, b.magasin);
+  const qAvant = jourCourt(b.date_avant || (duMagasin.length >= 2 ? duMagasin[duMagasin.length - 2].d : null));
+  const qApres = jourCourt(b.date || (duMagasin.length >= 1 ? duMagasin[duMagasin.length - 1].d : null));
+  const prix = `${prixFr(b.avant)}${qAvant ? ` le ${qAvant}` : ''} → ${prixFr(b.apres)}${qApres ? ` le ${qApres}` : ''} (−${Math.round(Number(b.pct))} %)`;
+  const ou = [b.magasin, p.marque, p.format].filter(Boolean).join(' · ');
+  return [prix, ou].filter(Boolean);
+}
+
 // Titre de l'alerte de l'accueil.
 export function titreAlerteBaisse(enBaisse) {
   const n = enBaisse.length;

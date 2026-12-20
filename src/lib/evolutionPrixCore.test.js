@@ -175,3 +175,20 @@ describe('chantier 296 — la baisse : avant (quand), maintenant (quand), même 
     expect(JSON.stringify(produitsSuivis([{ ...brut, points: brut.points.map(x => ({ ...x, u: 'quelqu-un', src: 'ticket' })) }])[0].points)).not.toMatch(/quelqu-un|ticket/);
   });
 });
+
+import { lignesAlerteBaisse } from './evolutionPrixCore';
+describe('chantier 297 — alerte de l\'accueil : où et quand', () => {
+  const brut = { variante_id: 'v', produit: 'Linguine', marque: 'Barilla', format: '500 g',
+    baisse: { avant: 1.82, apres: 1.07, pct: 41, magasin: 'Leclerc', adresse: 'Baou de Sormiou, Chemin', ville: 'Marseille', date: '2026-12-18T00:00:00Z', date_avant: '2026-06-30T00:00:00Z' },
+    points: [{ d: '2026-06-30T00:00:00Z', p: 1.82, m: 'Leclerc', a: 'Baou de Sormiou, Chemin', v: 'Marseille' }, { d: '2026-12-18T00:00:00Z', p: 1.07, m: 'Leclerc', a: 'Baou de Sormiou, Chemin', v: 'Marseille' }] };
+  it('deux lignes : les prix datés, puis le magasin, la marque et le poids', () => {
+    expect(lignesAlerteBaisse(produitsSuivis([brut])[0])).toEqual([
+      '1,82 € le 30 juin → 1,07 € le 18 déc. (−41 %)',
+      'Leclerc (Baou de Sormiou, Marseille) · Barilla · 500 g',
+    ]);
+  });
+  it('sans date ni relevé : les prix seuls ; sans baisse : rien', () => {
+    expect(lignesAlerteBaisse({ baisse: { avant: 2, apres: 1.5, pct: 25, magasin: 'Netto' }, points: [] })).toEqual(['2,00 € → 1,50 € (−25 %)', 'Netto']);
+    expect(lignesAlerteBaisse({})).toEqual([]);
+  });
+});
