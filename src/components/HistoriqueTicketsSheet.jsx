@@ -16,6 +16,7 @@ import BarcodeScannerSheet from './BarcodeScannerSheet';
 // Chantier 119 — écran plein « Identifier ce produit » (validation consciente).
 import IdentifierProduitPlein from './IdentifierProduitPlein';
 import { chercherOffIdentification } from '../lib/scanDepuisHistorique';
+import { rangerLignesTicket, propositionFiable, avancementTicket } from '../lib/ecranTicket';
 import { affichageRemise } from '../lib/importTicketFichier';
 import { formaterAdresseMagasin } from '../lib/selecteurMagasinCore';
 import {
@@ -263,6 +264,8 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
   const [identification, setIdentification] = useState(null);
   // Chantier 119 — rubrique « Sans code-barres (N) », repliée par défaut.
   const [sansCodeOuvert, setSansCodeOuvert] = useState(false);
+  // Chantier 290 — « Déjà fait » replié tant qu'il reste des produits à faire.
+  const [faitesOuvert, setFaitesOuvert] = useState(false);
   // Chantier 259 — { ligne, produit } de la feuille « ⚖️ Prix au kilo » ouverte.
   const [etiquette, setEtiquette] = useState(null);
 
@@ -459,6 +462,12 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
     const lignes = toutes.filter(l => !estSansCodeBarres(l));
     const sansCode = toutes.filter(estSansCodeBarres);
     const nb = toutes.filter(estAIdentifier).length;
+    // Chantier 290 — deux groupes bien séparés : « À faire », puis « Déjà fait ».
+    const { aFaire, faites } = rangerLignesTicket(lignes);
+    const avancement = avancementTicket(lignes);
+    const titreGroupe = (texte, couleur, fond) => (
+      <div style={{ fontFamily: F, fontWeight: 900, fontSize: 15, color: couleur, background: fond, borderRadius: 10, padding: '9px 12px', margin: '4px 0 10px' }}>{texte}</div>
+    );
     // Chantier 259 — « ⚖️ Prix au kilo » sur une ligne pesée sans prix au kilo.
     const boutonEtiquette = (l, p = null, v = null, discret = false) => (proposerEtiquette(l, p, v, detail?.pesees?.get?.(l.id) || null) ? (
       <button onClick={() => setEtiquette({ ligne: l, produit: p ? { id: l.produit_id, nom: p.nom_reference } : null, pesee: detail?.pesees?.get?.(l.id) || null })} disabled={!!enCours}
@@ -476,6 +485,15 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
           {detail && (
             <div style={{ marginTop: 6 }}>
               {nb > 0 ? <Pastille n={nb} /> : <span style={{ fontSize: 12, fontWeight: 900, color: VERT }}>{sansCode.length > 0 ? '✓ Ticket complet 🎉' : '✓ Tout est identifié'}</span>}
+              {/* Chantier 290 — où on en est, d'un coup d'œil. */}
+              {avancement.total > 0 && (
+                <div style={{ marginTop: 8 }} aria-label="Avancement du ticket">
+                  <div style={{ height: 8, borderRadius: 99, background: '#E6E8EC', overflow: 'hidden' }}>
+                    <div style={{ width: `${avancement.pourcent}%`, height: '100%', background: VERT }} />
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: GRIS, marginTop: 4 }}>{avancement.faits} sur {avancement.total} produits rangés</div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -483,8 +501,11 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
         <div style={{ padding: '12px 16px 40px' }}>
           {erreurDetail && <div style={{ fontFamily: F, fontSize: 13, color: ROUGE, marginBottom: 10 }}>{erreurDetail}</div>}
           {!detail && !erreurDetail && <div style={{ fontFamily: F, fontSize: 13, color: GRIS }}>Chargement…</div>}
-          {lignes.map(l => {
-            const etat = etatLigne(l);
+          {(() => { const carte = (l) => {
+            // Chantier 290 — une proposition qui ne ressemble pas au texte imprimé
+            // (« Jambon cuit » pour des gnocchi) n'a plus de « ✓ Oui » : simple ligne à scanner.
+            const etatBrut = etatLigne(l);
+            const etat = etatBrut === ETAT_SUGGERE && !propositionFiable(l, detail.produits[l.produit_suggere_ia_id], detail.variantes[l.variante_suggeree_ia_id]) ? 'a_scanner' : etatBrut;
             const prix = prixArticle(l);
             const qte = Number(l.quantite) > 1 ? ` × ${Number(l.quantite)}` : '';
             const evidence = enEvidence === l.id;
@@ -540,7 +561,7 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
                       Ce n'est pas ça ?
                     </button>
                   )}
-                  {annulable?.ligneId !== l.id && boutonEtiquette(l, p, v)}
+                  {annulable?.ligneId !== l.id && boutonEtiquette(l, p, v, true)}
                   {blocAnnulable(l)}
                 </div>
               );
@@ -574,7 +595,8 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
               );
             }
 
-            const piste = pisteLigneInconnue(l);
+            // Proposition écartée : on ne montre pas non plus la « piste » du lecteur, c'est la même erreur.
+            const piste = etatBrut === ETAT_SUGGERE ? null : pisteLigneInconnue(l);
             return (
               <div key={l.id} ref={el => { refsLignes.current[l.id] = el; }} style={cadre}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
@@ -590,15 +612,31 @@ export default function HistoriqueTicketsSheet({ userId, onClose, onCompteChange
                     📷 Scanner le code-barres
                   </button>
                   <button onClick={() => pasDeCode(l)} disabled={!!enCours}
-                    style={{ width: '100%', marginTop: 8, padding: '11px', border: `2px solid ${enCours ? '#ccc' : BLEU}`, borderRadius: 10, background: '#fff', color: enCours ? '#999' : BLEU, fontFamily: F, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
-                    🥕 Pas de code-barres (fruits, légumes, vrac…)
+                    style={{ display: 'block', width: '100%', marginTop: 8, padding: '4px 0', border: 'none', background: 'none', color: enCours ? '#999' : GRIS, fontFamily: F, fontWeight: 800, fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}>
+                    Pas de code-barres (fruits, légumes, vrac…)
                   </button>
                   {boutonEtiquette(l)}
                 </div>
                 {blocAnnulable(l)}
               </div>
             );
-          })}
+          };
+          const ouvert = faitesOuvert || aFaire.length === 0 || faites.some(l => l.id === enEvidence || l.id === annulable?.ligneId || l.id === aDetacher);
+          return (
+            <>
+              {aFaire.length > 0 && titreGroupe(`📷 À scanner — ${aFaire.length} produit${aFaire.length > 1 ? 's' : ''}`, '#B25900', '#FFE7C2')}
+              {aFaire.map(carte)}
+              {faites.length > 0 && aFaire.length > 0 && (
+                <button onClick={() => setFaitesOuvert(o => !o)} aria-expanded={ouvert}
+                  style={{ width: '100%', textAlign: 'left', border: 'none', cursor: 'pointer', fontFamily: F, fontWeight: 900, fontSize: 15, color: '#0A7A33', background: '#DDF5E5', borderRadius: 10, padding: '9px 12px', margin: '14px 0 10px' }}>
+                  {ouvert ? '▾' : '▸'} ✓ Déjà rangés — {faites.length} produit{faites.length > 1 ? 's' : ''} <span style={{ float: 'right', fontSize: 12, fontWeight: 800 }}>{ouvert ? 'Masquer' : 'Voir'}</span>
+                </button>
+              )}
+              {faites.length > 0 && aFaire.length === 0 && titreGroupe(`✓ Déjà rangés — ${faites.length} produit${faites.length > 1 ? 's' : ''}`, '#0A7A33', '#DDF5E5')}
+              {ouvert && faites.map(carte)}
+            </>
+          );
+          })()}
           {sansCode.length > 0 && (
             <div style={{ marginTop: 14 }}>
               <button onClick={() => setSansCodeOuvert(o => !o)}
