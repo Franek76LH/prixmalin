@@ -129,3 +129,49 @@ describe('exemple de démonstration', () => {
     expect(alertesBaisse(avecExemple(null, true))).toHaveLength(1);
   });
 });
+
+// ── Chantier 296 — où et quand, jamais qui ──────────────────────────────────
+import { lieuMagasin, detailBaisse } from './evolutionPrixCore';
+
+describe('chantier 296 — le magasin avec son lieu', () => {
+  it('enseigne + début de l\'adresse + ville', () => {
+    expect(lieuMagasin('Leclerc', "Baou de Sormiou, Chemin du Roy d'Espagne", 'Marseille')).toBe('Leclerc (Baou de Sormiou, Marseille)');
+    expect(lieuMagasin('Netto', null, 'Marseille')).toBe('Netto (Marseille)');
+    expect(lieuMagasin('Netto', '', '')).toBe('Netto');
+    expect(lieuMagasin('', 'x', 'y')).toBeNull();
+  });
+  it('ne répète pas ce que le nom dit déjà', () => {
+    expect(lieuMagasin('Carrefour Bonneveine', 'Bonneveine', 'Marseille')).toBe('Carrefour Bonneveine (Marseille)');
+    expect(lieuMagasin('Vival', 'Marseille', 'Marseille')).toBe('Vival (Marseille)');
+  });
+  it('deux magasins de la même enseigne restent deux magasins', () => {
+    const r = produitsSuivis([{ variante_id: 'v', produit: 'Linguine', points: [
+      { d: '2026-06-30', p: 1.82, m: 'Leclerc', a: 'Baou de Sormiou', v: 'Marseille' },
+      { d: '2026-12-18', p: 1.07, m: 'Leclerc', a: 'Baou de Sormiou', v: 'Marseille' },
+      { d: '2026-12-01', p: 1.50, m: 'Leclerc', a: 'Avenue X', v: 'Aubagne' },
+    ] }]);
+    expect(magasinsDuProduit(r[0].points).map(m => m.nom)).toEqual(['Leclerc (Baou de Sormiou, Marseille)', 'Leclerc (Avenue X, Aubagne)']);
+  });
+});
+
+describe('chantier 296 — la baisse : avant (quand), maintenant (quand), même magasin', () => {
+  const brut = { variante_id: 'v', produit: 'Linguine', marque: 'Barilla', format: '500 g',
+    baisse: { avant: 1.82, apres: 1.07, pct: 41, magasin: 'Leclerc', adresse: 'Baou de Sormiou, Chemin', ville: 'Marseille', date: '2026-12-18T00:00:00Z', date_avant: '2026-06-30T00:00:00Z' },
+    points: [{ d: '2026-06-30T00:00:00Z', p: 1.82, m: 'Leclerc', a: 'Baou de Sormiou, Chemin', v: 'Marseille' }, { d: '2026-12-18T00:00:00Z', p: 1.07, m: 'Leclerc', a: 'Baou de Sormiou, Chemin', v: 'Marseille' }] };
+  it('dates données par la base', () => {
+    const d = detailBaisse(produitsSuivis([brut])[0]);
+    expect(d).toMatchObject({ magasin: 'Leclerc (Baou de Sormiou, Marseille)', avant: '1,82 €', apres: '1,07 €', pct: 41 });
+    expect(d.quandAvant).toMatch(/30 juin 2026/);
+    expect(d.quandApres).toMatch(/18 déc\. 2026/);
+  });
+  it('ancienne réponse de la base (sans date d\'avant ni adresse) : dates prises dans les relevés du magasin', () => {
+    const ancien = { ...brut, baisse: { avant: 1.82, apres: 1.07, pct: 41, magasin: 'Leclerc', date: '2026-12-18T00:00:00Z' }, points: brut.points.map(({ d, p, m }) => ({ d, p, m })) };
+    const d = detailBaisse(produitsSuivis([ancien])[0]);
+    expect(d.magasin).toBe('Leclerc');
+    expect(d.quandAvant).toMatch(/30 juin 2026/);
+  });
+  it('pas de baisse : rien', () => { expect(detailBaisse({ points: [] })).toBeNull(); });
+  it('la réponse ne porte jamais qui a relevé', () => {
+    expect(JSON.stringify(produitsSuivis([{ ...brut, points: brut.points.map(x => ({ ...x, u: 'quelqu-un', src: 'ticket' })) }])[0].points)).not.toMatch(/quelqu-un|ticket/);
+  });
+});

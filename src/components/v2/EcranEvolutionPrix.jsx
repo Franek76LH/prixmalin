@@ -6,8 +6,8 @@ import { useState } from 'react';
 import { T } from './theme';
 import { IconeChevron } from './Icones';
 import {
-  produitsSuivis, produitsEnBaisse, phraseBaisse, resumeCourbe, traceCourbe, prixFr,
-  magasinsDuProduit, pointsDuMagasin, magasinParDefaut, moinsCherAujourdhui,
+  produitsSuivis, produitsEnBaisse, resumeCourbe, traceCourbe, prixFr,
+  magasinsDuProduit, pointsDuMagasin, magasinParDefaut, moinsCherAujourdhui, detailBaisse,
 } from '../../lib/evolutionPrixCore';
 
 const jour = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -34,6 +34,10 @@ function LigneProduit({ p, ouvert, onBasculer, dernier }) {
   const moinsCher = moinsCherAujourdhui(p.points);
   const enBaisse = !!p.baisse;
   const couleur = enBaisse && p.baisse.magasin === magasin ? T.vert : T.rouge;
+  // Chantier 296 — la baisse en clair : avant (où, quand), maintenant (où, quand),
+  // et la marque + le poids comparés, pour qu'on puisse vérifier d'un coup d'œil.
+  const baisse = detailBaisse(p);
+  const identite = [p.marque, p.format].filter(Boolean).join(' · ');
   return (
     <div style={{ borderBottom: dernier ? 'none' : `1px solid ${T.trait}` }}>
       <button onClick={onBasculer} aria-expanded={ouvert} style={{ width: '100%', border: 'none', background: ouvert ? '#FAFAF8' : 'none', cursor: 'pointer', textAlign: 'left', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '12px 14px' }}>
@@ -50,11 +54,12 @@ function LigneProduit({ p, ouvert, onBasculer, dernier }) {
         <span style={{ fontFamily: T.police, fontWeight: 900, fontSize: 15, color: T.texte, flexShrink: 0, minWidth: 54, textAlign: 'right' }}>{prixFr(resume.dernier)}</span>
         <IconeChevron width={18} height={18} style={{ color: T.texteLeger, flexShrink: 0, transform: ouvert ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
         {/* La baisse sur sa propre ligne, pleine largeur : lisible d'un coup d'œil. */}
-        {enBaisse && (
-          <span style={{ flexBasis: '100%', marginTop: 2 }}>
-            <span style={{ display: 'inline-block', background: T.vertPale, color: T.vert, borderRadius: 99, padding: '3px 10px', fontFamily: T.police, fontWeight: 900, fontSize: 12 }}>
-              En baisse · {phraseBaisse(p)}
-            </span>
+        {enBaisse && baisse && (
+          <span style={{ flexBasis: '100%', marginTop: 2, background: T.vertPale, borderRadius: 12, padding: '8px 12px', fontFamily: T.police, fontSize: 12.5, color: T.texte, lineHeight: 1.5 }}>
+            <span style={{ display: 'block', fontWeight: 900, color: T.vert }}>En baisse de {baisse.pct} %{baisse.magasin ? ` · ${baisse.magasin}` : ''}</span>
+            <span style={{ display: 'block' }}>Avant : <strong>{baisse.avant}</strong>{baisse.quandAvant ? ` le ${baisse.quandAvant}` : ''}</span>
+            <span style={{ display: 'block' }}>Maintenant : <strong>{baisse.apres}</strong>{baisse.quandApres ? ` le ${baisse.quandApres}` : ''}</span>
+            <span style={{ display: 'block', color: T.texteDoux, fontSize: 11.5 }}>Même magasin{identite ? `, même produit : ${identite}` : ''}</span>
           </span>
         )}
       </button>
@@ -73,7 +78,7 @@ function LigneProduit({ p, ouvert, onBasculer, dernier }) {
             </div>
           )}
           <div style={{ fontFamily: T.police, fontWeight: 800, fontSize: 13, color: T.texte, marginBottom: 2 }}>
-            Chez {magasin} — {points.length} relevé{points.length > 1 ? 's' : ''}
+            {magasin} — {points.length} relevé{points.length > 1 ? 's' : ''}
           </div>
           {points.length >= 2 ? (
             <>
@@ -91,7 +96,7 @@ function LigneProduit({ p, ouvert, onBasculer, dernier }) {
           )}
           {moinsCher && (
             <div style={{ background: T.jaunePale, borderRadius: 10, padding: '8px 12px', fontFamily: T.police, fontSize: 12.5, fontWeight: 800, color: T.texte, marginBottom: 8 }}>
-              D'après les derniers relevés, le moins cher : {prixFr(moinsCher.prix)} chez {moinsCher.magasin}
+              D'après les derniers relevés, le moins cher : {prixFr(moinsCher.prix)} · {moinsCher.magasin}
             </div>
           )}
           {[...points].reverse().map((pt, i) => (
@@ -146,7 +151,7 @@ export default function EcranEvolutionPrix({ evolution = null, onScanner }) {
   return (
     <div style={{ padding: '16px 16px 110px' }}>
       <div style={{ fontFamily: T.police, fontSize: 13, color: T.texteDoux, margin: '0 4px 14px', lineHeight: 1.45 }}>
-        Les prix relevés par toute la communauté sur les produits que tu as déjà achetés. Chaque courbe montre un seul magasin, parce que les prix changent d'un magasin à l'autre. Une baisse est signalée quand un magasin affiche au moins 8 % de moins que la fois d'avant.
+        Les prix relevés sur les produits que tu as déjà achetés, magasin par magasin. Une baisse compare toujours le même produit (même marque, même poids) dans le même magasin.
       </div>
       {bloc(enBaisse.length > 1 ? `En baisse (${enBaisse.length})` : 'En baisse', enBaisse)}
       {bloc(enBaisse.length > 0 ? 'Mes autres produits' : `Mes produits suivis (${autres.length})`, autres)}

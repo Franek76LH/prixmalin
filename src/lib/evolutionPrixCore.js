@@ -12,11 +12,49 @@ export function produitsSuivis(reponse) {
   return reponse
     .map(p => ({
       ...p,
+      // Chantier 296 — le magasin est nommé AVEC son lieu, partout pareil
+      // (courbe, boutons, baisse) : deux Leclerc ne se confondent plus.
+      baisse: p?.baisse ? { ...p.baisse, magasin: lieuMagasin(p.baisse.magasin, p.baisse.adresse, p.baisse.ville) } : p?.baisse,
       points: (Array.isArray(p?.points) ? p.points : [])
-        .map(pt => ({ d: pt?.d, p: Number(pt?.p), m: pt?.m || null }))
+        .map(pt => ({ d: pt?.d, p: Number(pt?.p), m: lieuMagasin(pt?.m, pt?.a, pt?.v) }))
         .filter(pt => pt.d && Number.isFinite(pt.p) && pt.p > 0 && !Number.isNaN(new Date(pt.d).getTime())),
     }))
     .filter(p => p?.variante_id && p?.produit && p.points.length >= 2);
+}
+
+// ── Chantier 296 — OÙ et QUAND (demande de François, 20/12) ─────────────────
+// « Leclerc (Baou de Sormiou, Marseille) » : l'enseigne seule ne dit pas quel
+// magasin. On garde le début de l'adresse (lieu-dit ou rue) et la ville. Sans
+// adresse ni ville connues : le nom seul. Jamais QUI a relevé le prix.
+export function lieuMagasin(nom, adresse, ville) {
+  const n = String(nom || '').trim();
+  if (!n) return null;
+  const debut = String(adresse || '').split(',')[0].trim();
+  const v = String(ville || '').trim();
+  const lieu = [debut, v].filter((x, i, t) => x && t.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i)
+    .filter(x => !n.toLowerCase().includes(x.toLowerCase()));
+  return lieu.length ? `${n} (${lieu.join(', ')})` : n;
+}
+
+const jourFr = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// La baisse dite en clair : le prix d'avant (où, quand), le nouveau (où,
+// quand). Le magasin est le même des deux côtés : une baisse ne compare jamais
+// deux magasins. La date d'avant vient de la base ; à défaut, de l'avant-
+// dernier relevé de ce magasin.
+export function detailBaisse(p) {
+  const b = p?.baisse;
+  if (!b) return null;
+  const duMagasin = pointsDuMagasin(p.points, b.magasin);
+  const dAvant = b.date_avant || (duMagasin.length >= 2 ? duMagasin[duMagasin.length - 2].d : null);
+  const dApres = b.date || (duMagasin.length >= 1 ? duMagasin[duMagasin.length - 1].d : null);
+  const quand = (d) => (d && !Number.isNaN(new Date(d).getTime()) ? jourFr(d) : null);
+  return {
+    magasin: b.magasin || null,
+    avant: prixFr(b.avant), quandAvant: quand(dAvant),
+    apres: prixFr(b.apres), quandApres: quand(dApres),
+    pct: Math.round(Number(b.pct)),
+  };
 }
 
 // Les produits en baisse, la plus forte d'abord.
