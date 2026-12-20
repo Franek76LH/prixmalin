@@ -403,8 +403,8 @@ describe('remise imprimée sous un article — scan photo (chantier 148)', () =>
     expect(r.products[1]).toMatchObject({ qty: 3, unit_price: 2.27, total: 6.81, libelle_remise: 'Remise Immédiate' });
     expect(r.total_remises).toBe(2.27);
     expect(JSON.parse(fetchFn.mock.calls[0][1].body).messages[0].content.at(-1).text).toContain(CONSIGNE_REMISE_DE_LIGNE);
-    expect(JSON.parse(journal.log.mock.calls[0][1]).version).toBe('noms-fideles');
-    expect(VERSION_LECTURE).toBe('noms-fideles');
+    expect(JSON.parse(journal.log.mock.calls[0][1]).version).toBe('ecriture-compacte');
+    expect(VERSION_LECTURE).toBe('ecriture-compacte');
     // le journal porte l'empreinte des consignes en ligne (photo et import)
     const sha = (t: string) => createHash('sha256').update(t).digest('hex');
     expect(JSON.parse(journal.log.mock.calls[0][1]).consignes).toEqual({
@@ -503,10 +503,11 @@ describe('v24 — nom fidèle, lieu-dit, écriture compacte', () => {
     for (const t of [construirePromptTicket({ nbImages: 1, isMulti: false, refProducts: refs }), construirePromptTicket({ nbImages: 2, isMulti: true, refProducts: refs, consignesImport: true })]) {
       expect(t.split(CONSIGNE_NOM_FIDELE)).toHaveLength(2);
       expect(t.split(CONSIGNE_LIEU_DIT)).toHaveLength(2);
-      // écriture compacte : éteinte par défaut (essai du 19/12 : marques perdues)
-      expect(t.split(CONSIGNE_ECRITURE_COMPACTE)).toHaveLength(1);
+      // écriture compacte : allumée par défaut depuis la v25 (essais du 20/12), tout à la fin
+      expect(t.split(CONSIGNE_ECRITURE_COMPACTE)).toHaveLength(2);
       expect(t.indexOf(CONSIGNE_NOM_FIDELE)).toBeGreaterThan(t.indexOf('Catalogue de référence'));
-      expect(t.endsWith(CONSIGNE_NOM_FIDELE)).toBe(true);
+      expect(t.endsWith(CONSIGNE_NOM_FIDELE + CONSIGNE_ECRITURE_COMPACTE)).toBe(true);
+      expect(construirePromptTicket({ nbImages: 1, isMulti: false, ecritureCompacte: false }).endsWith(CONSIGNE_NOM_FIDELE)).toBe(true);
       expect(construirePromptTicket({ nbImages: 1, isMulti: false, ecritureCompacte: true }).endsWith(CONSIGNE_ECRITURE_COMPACTE)).toBe(true);
     }
   });

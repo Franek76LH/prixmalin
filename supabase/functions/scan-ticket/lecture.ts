@@ -46,7 +46,7 @@ export const MODELE = MODELES_LECTURE[0];
 // en silence chez un autre hébergeur.
 export const FOURNISSEUR = { order: ["anthropic"], allow_fallbacks: false };
 
-export const VERSION_LECTURE = "noms-fideles";
+export const VERSION_LECTURE = "ecriture-compacte";
 
 // ── Consignes ajoutées (après le texte v13, avant le catalogue) ────────────
 // L'exigence de ne rien oublier (RÈGLE ABSOLUE v13) reste en place, juste
@@ -235,8 +235,9 @@ export function construirePromptTicket({
   lieuDit = true,
   // Essai du 19/12 : 28 s au lieu de 45, mais les marques ne sont plus écrites et
   // « 3X20CL » est pris pour une quantité. Consigne réécrite le 20/12 (chantier 295) ;
-  // gardée ÉTEINTE tant qu'un essai ne l'a pas validée.
-  ecritureCompacte = false,
+  // essais du 20/12 : 28 s au lieu de 44, mêmes prix, quantités, formats et
+  // confiances. ALLUMÉE en v25 (feu vert de François, 20/12).
+  ecritureCompacte = true,
 }: { nbImages: number; isMulti: boolean; refProducts?: ProduitRef[]; antiInvention?: boolean; consignesImport?: boolean; remiseDeLigne?: boolean; articlesAvecRemise?: boolean; articlePese?: boolean; nomFidele?: boolean; lieuDit?: boolean; ecritureCompacte?: boolean }): string {
   // Ajouts v14 : chaîne vide hors import, donc texte inchangé pour un scan photo.
   const v14 = (texte: string) => (consignesImport ? texte : "");
