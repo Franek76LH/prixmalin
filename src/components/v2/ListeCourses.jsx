@@ -26,6 +26,37 @@ function BoutonRond({ onClick, label, children, fond = T.fond, couleur = T.texte
   );
 }
 
+// Chantier 305 — « De quoi as-tu besoin ? » : on note ses besoins comme sur une
+// liste papier (« jambon, fromage râpé, yaourts »), ouvert à tous, sans IA.
+// Chaque besoin devient une ligne, même si le catalogue ne le connaît pas ; on
+// le précise ensuite seulement si on y tient (propositions sous la ligne).
+function ChampBesoins({ onNoter }) {
+  const [texte, setTexte] = useState('');
+  const [occupe, setOccupe] = useState(false);
+  const valider = async () => {
+    const t = texte.trim();
+    if (!t || occupe) return;
+    setOccupe(true);
+    try { await onNoter(t); setTexte(''); } finally { setOccupe(false); }
+  };
+  return (
+    <div style={{ marginBottom: 10, textAlign: 'left' }}>
+      <label htmlFor="champ-besoins" style={{ display: 'block', fontFamily: T.police, fontWeight: 900, fontSize: 14, color: T.texte, margin: '0 4px 6px' }}>De quoi as-tu besoin ?</label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input id="champ-besoins" value={texte} onChange={e => setTexte(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') valider(); }}
+          placeholder="jambon, fromage râpé, yaourts…" enterKeyHint="done" autoCapitalize="none" autoComplete="off"
+          style={{ flex: 1, minWidth: 0, padding: '12px 14px', borderRadius: 14, border: `1.5px solid ${texte ? T.bleu : T.trait}`, background: '#fff', fontFamily: T.police, fontWeight: 700, fontSize: 16, color: T.texte, outline: 'none', boxSizing: 'border-box' }} />
+        <button onClick={valider} disabled={!texte.trim() || occupe} style={{
+          flexShrink: 0, border: 'none', borderRadius: 14, padding: '0 16px', minHeight: 46, cursor: texte.trim() ? 'pointer' : 'default',
+          background: texte.trim() ? T.rouge : T.trait, color: texte.trim() ? '#fff' : T.texteLeger, fontFamily: T.police, fontWeight: 900, fontSize: 14,
+        }}>{occupe ? '…' : 'Ajouter'}</button>
+      </div>
+      <div style={{ fontFamily: T.police, fontSize: 12, color: T.texteLeger, margin: '6px 4px 0' }}>Plusieurs d'un coup : sépare-les par des virgules.</div>
+    </div>
+  );
+}
+
 function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier, reliTouteSeule = false, onAnnulerLiaison = null }) {
   const pref = item.marque_pref === 'mdd' ? 'mdd' : 'nationale';
   const sousTitre = [item.formatDisplay ?? item.format, item.qty > 1 ? `× ${item.qty}` : null].filter(Boolean).join(' · ');
@@ -88,7 +119,7 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
 export default function ListeCourses({
   items = [], itemsReportes = [], nbFavoris = 0, vignette = null,
   onCocher, onModifier, onSupprimer, onMarque, onReactiverReporte, onSupprimerReporte,
-  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null,
+  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null, onNoter = null,
   encartAAcheter = null,
 }) {
   // Chantier 184 — « Retirer les articles pris » en deux appuis (le second
@@ -108,9 +139,12 @@ export default function ListeCourses({
         <div style={{ background: T.carte, borderRadius: T.rayon, boxShadow: T.ombre, padding: '32px 22px', textAlign: 'center' }}>
           <div style={{ fontSize: 44, marginBottom: 8 }}>🛒</div>
           <div style={{ fontFamily: T.police, fontWeight: 900, fontSize: 19, color: T.texte, marginBottom: 6 }}>Ta liste est vide</div>
-          <div style={{ fontFamily: T.police, fontSize: 14, color: T.texteDoux, marginBottom: 20 }}>Ajoute ce qu'il te faut, la communauté te dira où ta liste coûte le moins cher.</div>
-          <button onClick={onAjouter} style={{ width: '100%', border: 'none', background: T.rouge, color: '#fff', borderRadius: 14, padding: '14px', fontFamily: T.police, fontWeight: 900, fontSize: 15, cursor: 'pointer' }}>
-            Ajouter des produits
+          <div style={{ fontFamily: T.police, fontSize: 14, color: T.texteDoux, marginBottom: 20 }}>Note ce qu'il te faut, la communauté te dira où ta liste coûte le moins cher.</div>
+          {onNoter && <ChampBesoins onNoter={onNoter} />}
+          <button onClick={onAjouter} style={onNoter
+            ? { width: '100%', marginTop: 6, border: `1.5px solid ${T.trait}`, background: '#fff', color: T.texte, borderRadius: 14, padding: '13px', fontFamily: T.police, fontWeight: 900, fontSize: 15, cursor: 'pointer' }
+            : { width: '100%', border: 'none', background: T.rouge, color: '#fff', borderRadius: 14, padding: '14px', fontFamily: T.police, fontWeight: 900, fontSize: 15, cursor: 'pointer' }}>
+            {onNoter ? 'Parcourir les rayons' : 'Ajouter des produits'}
           </button>
           {onDicter && (
             <button onClick={onDicter} style={{ width: '100%', marginTop: 10, border: `1.5px solid ${T.trait}`, background: '#fff', color: T.texte, borderRadius: 14, padding: '13px', fontFamily: T.police, fontWeight: 900, fontSize: 15, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -142,12 +176,13 @@ export default function ListeCourses({
           </button>
         </div>
       )}
+      {onNoter && <ChampBesoins onNoter={onNoter} />}
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
         <button onClick={onAjouter} style={{
           flex: 1, minWidth: 0, border: 'none', background: T.texte, color: '#fff', borderRadius: 14, padding: '12px 10px', cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontFamily: T.police, fontWeight: 900, fontSize: 14,
         }}>
-          <IconePlus width={18} height={18} /> Ajouter des produits
+          <IconePlus width={18} height={18} /> {onNoter ? 'Parcourir les rayons' : 'Ajouter des produits'}
         </button>
         {onDicter && (
           <button onClick={onDicter} style={{
