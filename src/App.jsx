@@ -12544,7 +12544,7 @@ export default function App() {
 
   // Chantier 307 — reprendre un paquet déjà acheté pour un besoin noté : même
   // ligne, même quantité, la marque et le format du paquet. Le choix de la
-  // fiche est retenu dans le carnet (« comme d'habitude » la prochaine fois).
+  // fiche est retenu dans le carnet (« ton dernier choix » la prochaine fois).
   const reprendreAchat = async (item, achat) => {
     retenirChoix(item.product, { produit_id: achat.produit_id, produit_nom: achat.produit_nom });
     const ok = await updateItem({ id: item.id, product: achat.produit_nom, brand: achat.marque || '', format: '', formatDisplay: [achat.marque, achat.format].filter(Boolean).join(' · '),

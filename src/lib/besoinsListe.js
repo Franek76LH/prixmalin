@@ -61,7 +61,7 @@ export function besoinPourProduit(items, produit, propositionsParLigne = {}) {
 // Chantier 306 — propositions pour un besoin noté dans « Ma liste ».
 // Décision de François du 21/12 : un choix passé du carnet personnel (« jambon »
 // = « Jambon cuit -25 % de sel ») ne relie plus la ligne toute seule ; il arrive
-// en PREMIÈRE proposition (« · comme d'habitude »), suivi des autres fiches. On
+// en PREMIÈRE proposition (« · ton dernier choix », ex-« comme d'habitude »), suivi des autres fiches. On
 // note d'abord, on précise ensuite — un appui pour reprendre son habitude, zéro
 // pour laisser le besoin ouvert. Seul le nom exact d'une fiche relie encore seul.
 // Rend { propositions: [...], exacte: bool }.
