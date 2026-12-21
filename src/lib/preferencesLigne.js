@@ -9,6 +9,8 @@
 // et on affiche ; le calcul du comparateur ne change pas encore.
 import { motsUtiles } from './liaisonAutoListe';
 import { formatQuantiteEtiquette } from './nomProduit';
+import { memeMarque } from './marqueDite';
+import { offreRameneeAuFormat, quantiteBase, libelleQuantite } from './offreSansFormat';
 
 export const MAX_FICHES = 12;
 export const MAX_MINIMUMS = 6;
@@ -111,4 +113,91 @@ export function optionsPreciser(variantes, { produitChoisi = null, marqueChoisie
     fichesDeLaMarque,
     minimums: [...new Map(choisis.map(m => [`${m.unite}:${m.quantite}`, m])).values()],
   };
+}
+
+// ── Chantier 311, lot B — le comparateur respecte les préférences ──────────
+// Décisions de François (21/12) : ce sont des préférences, pas des obligations ;
+// si la marque préférée n'existe pas dans un magasin, on prend la MEILLEURE
+// AUTRE OFFRE (l'article n'est pas compté manquant).
+
+const FAMILLE_UNITE = { g: 'kg', kg: 'kg', ml: 'l', cl: 'l', l: 'l', 'pièce': 'pièce', piece: 'pièce' };
+const familleUnite = (u) => FAMILLE_UNITE[String(u || '').toLowerCase().trim()] || null;
+
+// Le format de référence (celui sur lequel tous les magasins sont comparés)
+// n'est jamais plus petit que le minimum demandé : « au moins 170 g » se
+// compare sur 170 g, pas sur un paquet de 140 g.
+export function referenceAvecMinimum(reference, item) {
+  const min = nombre(item?.quantite_min);
+  if (!reference || min == null || min <= 0 || !item?.unite_min) return reference;
+  if (familleUnite(reference.unite) !== item.unite_min || reference.quantite >= min) return reference;
+  return { ...reference, quantite: min, libelle: libelleQuantite(min, reference.unite) };
+}
+
+// Les offres d'UN magasin, triées par les préférences de la ligne :
+//  1. d'abord celles qui respectent le minimum (s'il y en a) ;
+//  2. parmi elles, celles de la marque préférée (s'il y en a).
+// Rend { lignes, autres, preference } ; preference = null si la ligne n'a
+// aucune préférence (le comparateur fait alors exactement comme avant).
+export function appliquerPreferences(lignesMagasin, item) {
+  const lignes = Array.isArray(lignesMagasin) ? lignesMagasin : [];
+  const min = nombre(item?.quantite_min);
+  const aMin = min != null && min > 0 && !!item?.unite_min;
+  const marque = item?.marque_preferee_nom || null;
+  if (!aMin && !marque) return { lignes, autres: [], preference: null };
+  let retenues = lignes;
+  let minimumRespecte = null;
+  if (aMin) {
+    const assezGrandes = lignes.filter(p => {
+      const q = quantiteBase(p);
+      return familleUnite(p?.unite_quantite) === item.unite_min && q != null && q >= min - 0.000001;
+    });
+    minimumRespecte = assezGrandes.length > 0;
+    if (minimumRespecte) retenues = assezGrandes;
+  }
+  let marqueTrouvee = null;
+  let autres = [];
+  if (marque) {
+    const deLaMarque = retenues.filter(p => memeMarque(p?.nom_marque, marque));
+    marqueTrouvee = deLaMarque.length > 0;
+    if (marqueTrouvee) { autres = retenues.filter(p => !deLaMarque.includes(p)); retenues = deLaMarque; }
+  }
+  return { lignes: retenues, autres, preference: { marque, marqueTrouvee, minimum: aMin ? libelleMinimum(min, item.unite_min) : null, minimumRespecte } };
+}
+
+// L'offre retenue dans un magasin pour une ligne « tous formats », préférences
+// comprises. Sans préférence : exactement offreRameneeAuFormat (chantier 264).
+// Avec : l'offre porte `preference` = { marque, marqueTrouvee, minimum,
+// minimumRespecte, autreMoinsChere } pour que l'écran le dise.
+export function offreAvecPreferences(lignesMagasin, reference, item) {
+  const { lignes, autres, preference } = appliquerPreferences(lignesMagasin, item);
+  if (!preference) return offreRameneeAuFormat(lignesMagasin, reference);
+  const ref = referenceAvecMinimum(reference, item);
+  const choisi = offreRameneeAuFormat(lignes, ref) || offreRameneeAuFormat(lignesMagasin, ref);
+  if (!choisi) return null;
+  // Une autre marque, qui respecte aussi le minimum, est-elle moins chère ?
+  const autre = autres.length > 0 ? offreRameneeAuFormat(autres, ref) : null;
+  const moinsChere = autre?.ramene && choisi.ramene && autre.ramene.libelleUnite === choisi.ramene.libelleUnite
+    && autre.ramene.unitaire < choisi.ramene.unitaire - 0.005;
+  return { ...choisi, preference: {
+    ...preference,
+    autreMoinsChere: moinsChere ? {
+      // Une marque de distributeur n'est jamais nommée (règle du modèle produit).
+      marque: autre.est_mdd === true ? 'une marque de magasin' : (autre.nom_marque || 'une autre marque'),
+      unitaire: autre.ramene.unitaire, libelleUnite: autre.ramene.libelleUnite,
+    } : null,
+  } };
+}
+
+// Ce que l'écran du comparateur dit sous la ligne (une ou deux phrases courtes).
+export function notesPreference(offre) {
+  const pr = offre?.preference;
+  if (!pr) return [];
+  const euros = (x) => `${Number(x).toFixed(2).replace('.', ',')}`;
+  const marqueOffre = offre.est_mdd === true ? 'marque de magasin' : (offre.nom_marque || null);
+  const notes = [];
+  if (pr.marque && pr.marqueTrouvee === true) notes.push(`${pr.marque}, ta marque`);
+  if (pr.marque && pr.marqueTrouvee === false) notes.push(`Pas de ${pr.marque} ici : ${marqueOffre ? `${marqueOffre}, ` : ''}la meilleure autre offre`);
+  if (pr.minimum && pr.minimumRespecte === false) notes.push(`rien d'au moins ${pr.minimum} ici`);
+  if (pr.autreMoinsChere) notes.push(`💡 ${pr.autreMoinsChere.marque} est moins cher : ${euros(pr.autreMoinsChere.unitaire)} ${pr.autreMoinsChere.libelleUnite}`);
+  return notes;
 }

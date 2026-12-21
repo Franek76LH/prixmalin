@@ -70,6 +70,10 @@ export default function ResultatComparaison({
                   {l.marqueMagasin && <span style={{ marginLeft: 6, background: T.fond, color: T.texteDoux, borderRadius: 5, padding: '1px 6px', fontSize: 10, fontWeight: 900, verticalAlign: 'middle' }}>Marque de magasin</span>}
                 </div>
                 {l.sousTitre && <div style={{ fontFamily: T.police, fontSize: 12, color: T.texteLeger, marginTop: 1 }}>{l.sousTitre}</div>}
+                {/* Chantier 311, lot B — ce que les préférences de la ligne ont donné ici. */}
+                {!l.manquant && l.notesPreference?.map((note, i) => (
+                  <div key={i} style={{ fontFamily: T.police, fontSize: 11.5, fontWeight: 800, color: note.startsWith('💡') ? '#B45309' : T.bleu, marginTop: 2, whiteSpace: 'normal' }}>{note}</div>
+                ))}
               </div>
               {l.manquant ? (
                 <span style={{ fontFamily: T.police, fontSize: 12, fontWeight: 800, color: T.texteLeger, flexShrink: 0 }}>pas de prix ici</span>

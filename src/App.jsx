@@ -114,7 +114,7 @@ import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAuto
 import { decouperBesoins, besoinPourProduit } from "./lib/besoinsListe";
 import CarteAchat from "./components/v2/CarteAchat";
 import { resumerAchats, achatsPourBesoin } from "./lib/achatsDetail";
-import { fichesPourPreciser, optionsPreciser, libelleMinimum } from "./lib/preferencesLigne";
+import { fichesPourPreciser, optionsPreciser, libelleMinimum, offreAvecPreferences, notesPreference } from "./lib/preferencesLigne";
 import { motsUtiles as motsUtilesListe } from "./lib/liaisonAutoListe";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
 // relecture avant d'appliquer, garde-fou de mots communs sur le texte BRUT.
@@ -131,7 +131,7 @@ import { CLES_TESTEURS, estTesteurDeConfiance } from "./lib/accesTesteurs";
 import { compterAchats } from "./lib/habitudesAchat";
 import { lireMemoire, choixARetenir } from "./lib/memoireListe";
 import { choisirVarianteDite, compterAchatsVariantes, memeMarque, offreDeLaMarqueChoisie } from "./lib/marqueDite";
-import { formatDeReference, offreRameneeAuFormat } from "./lib/offreSansFormat";
+import { formatDeReference } from "./lib/offreSansFormat";
 import { construireCarteSuggestion, compterAConfirmerParJour, jourArchive } from "./lib/suggestionsRattachement";
 import CarteSuggestion from "./components/CarteSuggestion";
 // Chantier 112 — un ticket scanné produit TOUJOURS une archive : on ne
@@ -6962,7 +6962,9 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
             // Chantier 263 — relevé le plus récent par format, et jamais un
             // prix « à la pièce » comparé à un prix au kilo (voir offreSansFormat.js).
             // Chantier 264 — puis ramenée au format de référence (prix_compare).
-            const choisi = offreRameneeAuFormat(lignesMagasin, reference);
+            // Chantier 311, lot B — préférences de la ligne (« plutôt cette marque »,
+            // « au moins tant ») ; sans préférence, exactement comme avant.
+            const choisi = offreAvecPreferences(lignesMagasin, reference, item);
             if (!choisi) return;
 
             if (!regroupementEtendu[magasinId]) regroupementEtendu[magasinId] = [];
@@ -7288,7 +7290,8 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
     // Chantier 266 — l'offre retenue vient d'une autre fiche du type : on dit
     // laquelle (« Viande hachée 15 % MG »), pour savoir quoi prendre en rayon.
     const autreFiche = (p.produit_id && item.produit_id && p.produit_id !== item.produit_id && p.nom_produit) ? p.nom_produit : null;
-    return { id: item.id, nom: nomArticle(item), sousTitre, manquant: false, total: p.price * item.qty, detail: autreFiche ? `${autreFiche} · ${detail}` : detail, aVerifier, ancien, marqueMagasin: utiliserCore && p?.est_mdd === true };
+    return { id: item.id, nom: nomArticle(item), sousTitre, manquant: false, total: p.price * item.qty, detail: autreFiche ? `${autreFiche} · ${detail}` : detail, aVerifier, ancien, marqueMagasin: utiliserCore && p?.est_mdd === true,
+      notesPreference: notesPreference(p) }; // Chantier 311, lot B
   }) : [];
   const alternativesGagnant = bestAffiche ? analysisAffichee
     .filter(({ byStore }) => !byStore[bestAffiche.id] && Object.keys(byStore).length > 0)

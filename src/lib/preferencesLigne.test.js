@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { quantiteTotale, libelleMinimum, libellePreferences, fichesPourPreciser, optionsPreciser, MAX_MINIMUMS } from './preferencesLigne';
+import { quantiteTotale, libelleMinimum, libellePreferences, fichesPourPreciser, optionsPreciser, MAX_MINIMUMS, referenceAvecMinimum, appliquerPreferences, offreAvecPreferences, notesPreference } from './preferencesLigne';
+import { offreRameneeAuFormat } from './offreSansFormat';
 
 describe('quantiteTotale', () => {
   it('ramène à kg, l ou pièce, lots compris', () => {
@@ -88,5 +89,72 @@ describe('optionsPreciser', () => {
   });
   it('rien à proposer', () => {
     expect(optionsPreciser(null)).toEqual({ marques: [], fichesDeLaMarque: null, minimums: [] });
+  });
+});
+
+describe('lot B — le comparateur respecte les préférences', () => {
+  // Prix d'un magasin : marque, poids (kg), prix du paquet.
+  const P = (id, marque, kg, prix, extra = {}) => ({ prix_id: id, variante_produit_id: 'v' + id, magasin_id: 'm1', nom_marque: marque, est_mdd: false, quantite_nette: kg, unite_quantite: 'kg', nombre_unites: 1, prix_total: prix, observe_le: '2026-12-10', quantite_fiable: true, ...extra });
+  const ref = { libelleUnite: '€/kg', unite: 'kg', quantite: 0.14, libelle: '140 g' };
+  const herta170 = P(1, 'Herta', 0.17, 2.55);      // 15,00 €/kg
+  const herta255 = P(2, 'Herta', 0.255, 3.06);     // 12,00 €/kg
+  const fleury140 = P(3, 'Fleury Michon', 0.14, 1.4); // 10,00 €/kg
+  const fleury200 = P(4, 'Fleury Michon', 0.2, 2.2);  // 11,00 €/kg
+  const mdd200 = P(5, 'Netto', 0.2, 1.8, { est_mdd: true }); // 9,00 €/kg
+  const magasin = [herta170, herta255, fleury140, fleury200, mdd200];
+
+  it('sans préférence : exactement comme avant', () => {
+    const item = { quantite_min: null, unite_min: null, marque_preferee_nom: null };
+    expect(appliquerPreferences(magasin, item).preference).toBeNull();
+    expect(offreAvecPreferences(magasin, ref, item)).toEqual(offreRameneeAuFormat(magasin, ref));
+    expect(offreAvecPreferences(magasin, ref, item).preference).toBeUndefined();
+  });
+  it('marque préférée présente : son offre la moins chère au kilo, et on signale une autre marque moins chère', () => {
+    const o = offreAvecPreferences(magasin, ref, { marque_preferee_nom: 'herta' });
+    expect(o.prix_id).toBe(2);
+    expect(o.preference).toMatchObject({ marque: 'herta', marqueTrouvee: true, minimum: null, minimumRespecte: null });
+    expect(o.preference.autreMoinsChere).toMatchObject({ marque: 'une marque de magasin', libelleUnite: '€/kg' });
+    expect(o.preference.autreMoinsChere.unitaire).toBeCloseTo(9);
+  });
+  it('marque préférée absente du magasin : la meilleure autre offre, jamais « manquant »', () => {
+    const o = offreAvecPreferences([fleury140, fleury200], ref, { marque_preferee_nom: 'Herta' });
+    expect(o.prix_id).toBe(3);
+    expect(o.preference).toMatchObject({ marqueTrouvee: false, autreMoinsChere: null });
+  });
+  it('minimum : les paquets trop petits ne concourent plus, et on compare sur le minimum', () => {
+    const item = { quantite_min: 0.2, unite_min: 'kg', marque_preferee_nom: null };
+    const o = offreAvecPreferences(magasin, ref, item);
+    expect(o.prix_id).toBe(5); // Netto 200 g, 9 €/kg ; Fleury 140 g (10 €/kg) est écarté
+    expect(o.ramene.libelle).toBe('200 g');
+    expect(o.prix_compare).toBeCloseTo(1.8);
+    expect(o.preference).toMatchObject({ minimum: '200 g', minimumRespecte: true, marqueTrouvee: null });
+  });
+  it('minimum + marque : la marque parmi les paquets assez grands', () => {
+    const o = offreAvecPreferences(magasin, ref, { quantite_min: 0.2, unite_min: 'kg', marque_preferee_nom: 'Herta' });
+    expect(o.prix_id).toBe(2);
+    expect(o.preference).toMatchObject({ marqueTrouvee: true, minimumRespecte: true });
+    expect(o.preference.autreMoinsChere.unitaire).toBeCloseTo(9);
+  });
+  it('aucun paquet assez grand : on garde la meilleure offre et on le dit', () => {
+    const o = offreAvecPreferences([herta170, fleury140], ref, { quantite_min: 0.5, unite_min: 'kg', marque_preferee_nom: 'Herta' });
+    expect(o.prix_id).toBe(1);
+    expect(o.preference).toMatchObject({ minimumRespecte: false, marqueTrouvee: true });
+  });
+  it('référence : jamais plus petite que le minimum, inchangée sinon', () => {
+    expect(referenceAvecMinimum(ref, { quantite_min: 0.2, unite_min: 'kg' })).toMatchObject({ quantite: 0.2, libelle: '200 g' });
+    expect(referenceAvecMinimum(ref, { quantite_min: 0.1, unite_min: 'kg' })).toBe(ref);
+    expect(referenceAvecMinimum(ref, { quantite_min: 1, unite_min: 'l' })).toBe(ref);
+    expect(referenceAvecMinimum(null, { quantite_min: 1, unite_min: 'kg' })).toBeNull();
+    expect(referenceAvecMinimum(ref, {})).toBe(ref);
+  });
+  it('magasin vide', () => {
+    expect(offreAvecPreferences([], ref, { marque_preferee_nom: 'Herta' })).toBeNull();
+  });
+  it('phrases pour l\'écran', () => {
+    expect(notesPreference(offreAvecPreferences(magasin, ref, { marque_preferee_nom: 'Herta' }))).toEqual(['Herta, ta marque', '💡 une marque de magasin est moins cher : 9,00 €/kg']);
+    expect(notesPreference(offreAvecPreferences([fleury140], ref, { marque_preferee_nom: 'Herta' }))).toEqual(['Pas de Herta ici : Fleury Michon, la meilleure autre offre']);
+    expect(notesPreference(offreAvecPreferences([herta170], ref, { quantite_min: 0.5, unite_min: 'kg' }))).toEqual(["rien d'au moins 500 g ici"]);
+    expect(notesPreference(offreRameneeAuFormat(magasin, ref))).toEqual([]);
+    expect(notesPreference(null)).toEqual([]);
   });
 });
