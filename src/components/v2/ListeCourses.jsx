@@ -8,7 +8,7 @@
 import { useState, useEffect } from 'react';
 import { T } from './theme';
 import { IconePlus, IconeCroix, IconeCrayon, IconeCoche, IconeMicro } from './Icones';
-import { libelleDernierAchat } from '../../lib/achatsDetail';
+import CarteAchat from './CarteAchat';
 
 function Section({ titre, children }) {
   return (
@@ -97,24 +97,9 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
           <div style={{ marginTop: 8, marginLeft: vignette ? 84 : 36 }}>
             <div style={{ fontFamily: T.police, fontWeight: 800, fontSize: 11.5, color: T.texteLeger, marginBottom: 6 }}>Déjà acheté — reprendre ce paquet :</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {achats.map(a => {
-                const detail = [a.format, libelleDernierAchat(a)].filter(Boolean).join(' · ');
-                return (
-                  <button key={a.variante_id} onClick={() => onReprendre(item, a)} aria-label={`Reprendre ${[a.marque, a.produit_nom, a.format].filter(Boolean).join(' ')}`} style={{
-                    textAlign: 'left', border: `1px solid ${T.trait}`, background: '#fff', borderRadius: 12, padding: '8px 10px', cursor: 'pointer', minHeight: 44,
-                    display: 'flex', alignItems: 'center', gap: 10,
-                  }}>
-                    {/* Chantier 308 — la photo du paquet (on le reconnaît à l'œil), dessin du rayon à défaut. */}
-                    {photoAchat && <span aria-hidden="true" style={{ display: 'block', width: 48, height: 48, flexShrink: 0 }}>{photoAchat(a, item)}</span>}
-                    <span style={{ display: 'block', flex: 1, minWidth: 0 }}>
-                      <span style={{ display: 'block', fontFamily: T.police, fontWeight: 800, fontSize: 13, color: T.texte, lineHeight: 1.25 }}>
-                        {a.marque ? <span style={{ color: T.bleu }}>{a.marque} · </span> : null}{a.produit_nom}
-                      </span>
-                      {detail && <span style={{ display: 'block', fontFamily: T.police, fontSize: 12, color: T.texteLeger, marginTop: 2 }}>{detail}{a.nb > 1 ? ` · acheté ${a.nb} fois` : ''}</span>}
-                    </span>
-                  </button>
-                );
-              })}
+              {achats.map(a => (
+                <CarteAchat key={a.variante_id} achat={a} photo={photoAchat ? photoAchat(a, item) : null} onClick={() => onReprendre(item, a)} />
+              ))}
             </div>
           </div>
         )}

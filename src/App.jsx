@@ -112,6 +112,7 @@ import { rapprocherEtiquettes, chargerIndices as chargerIndicesEtiquettes } from
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
 import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAutoTapee";
 import { decouperBesoins, besoinPourProduit } from "./lib/besoinsListe";
+import CarteAchat from "./components/v2/CarteAchat";
 import { resumerAchats, achatsPourBesoin } from "./lib/achatsDetail";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
 // relecture avant d'appliquer, garde-fou de mots communs sur le texte BRUT.
@@ -4991,7 +4992,7 @@ function DetailTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRem
   );
 }
 
-function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null, focusRecherche = false, liaisonsProposees = {}, onRelier = null, onSetMarquePref = null }) {
+function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null, focusRecherche = false, liaisonsProposees = {}, onRelier = null, onSetMarquePref = null, achatsDetail = [] }) {
   const [categories,      setCategories]      = useState([]);
   const [catLoading,      setCatLoading]      = useState(true);
   const [catError,        setCatError]        = useState(null);
@@ -5073,6 +5074,15 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
     if (ok === true && item.marque_pref === 'mdd' && besoin.marque_pref !== 'mdd') onSetMarquePref?.(besoin.id, 'mdd');
     c.resolve(ok === true ? true : false);
   };
+  // Chantier 309 — la recherche montre les mêmes choix que « Ma liste », dans
+  // le même ordre : mes paquets déjà achetés, puis « noter le besoin tel
+  // quel », puis les rayons. Le même mot ne donne plus deux écrans différents.
+  const achatsRecherche = useMemo(
+    () => (searchQuery.trim().length >= 2 ? achatsPourBesoin(searchQuery, achatsDetail) : []),
+    [searchQuery, achatsDetail]
+  );
+  const ajouterAchat = (a) => addItem({ product: a.produit_nom, brand: a.marque || '', format: '', qty: 1, checked: false,
+    produit_id: a.produit_id, variante_produit_id: a.variante_id, marque_pref: a.est_mdd ? 'mdd' : 'nationale' });
   // Chantier 305 — rien (ou rien de bon) dans le catalogue : on garde quand
   // même ses mots sur la liste, cochables en magasin, à préciser plus tard.
   const [motNote, setMotNote] = useState(null);
@@ -5285,6 +5295,41 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
           items={items} onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
           onRetour={()=>setTypeOuvert(null)} onOpenProduct={setOpenProduct} emoji={typeOuvert.emoji} />
       )}
+      {/* Chantier 309 — d'abord mes habitudes, puis mon besoin tel quel, puis les rayons. */}
+      {!typeOuvert && achatsRecherche.length > 0 && (
+        <div style={{ marginBottom:14 }}>
+          <div style={{ fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:12.5, color:C.gray, margin:"0 2px 6px" }}>Déjà acheté — ajouter ce paquet :</div>
+          <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+            {achatsRecherche.map(a => {
+              const dansListe = items.some(i => i.variante_produit_id === a.variante_id);
+              return (
+                <CarteAchat key={a.variante_id} achat={a} onClick={dansListe ? null : () => ajouterAchat(a)}
+                  mention={dansListe ? "✓ Dans ta liste" : null}
+                  libelleAccessible={`Ajouter ${[a.marque, a.produit_nom, a.format].filter(Boolean).join(' ')} à ma liste`}
+                  photo={<PhotoProduit varianteId={a.variante_id} taille="thumb" radius={8}
+                    fallback={<div aria-hidden="true" style={{ width:"100%", height:"100%", borderRadius:8, background:"#F5F5F7", display:"flex", alignItems:"center", justifyContent:"center", fontSize:22 }}>🛒</div>} />} />
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {!typeOuvert && !searching && !searchError && searchQuery.trim().length >= 2 && (
+        motNote && decouperBesoins(searchQuery.replace(/[,;]/g, ' '))[0] === motNote ? (
+          <div style={{ background:"#E7F5ED", borderRadius:12, padding:"12px 14px", marginBottom:14, fontFamily:"'Nunito',sans-serif", fontSize:13.5, fontWeight:800, color:"#12854B", textAlign:"center" }}>
+            ✓ « {motNote} » est dans ta liste. Tu pourras le préciser plus tard.
+          </div>
+        ) : (
+          <div style={{ marginBottom:14 }}>
+            <button onClick={noterRecherche} style={{ width:"100%", minHeight:48, border:`1.5px solid ${C.blue}`, background:C.white, color:C.blue, borderRadius:14, padding:"12px 14px", fontFamily:"'Nunito',sans-serif", fontWeight:900, fontSize:14.5, cursor:"pointer" }}>
+              ＋ Ajouter « {searchQuery.trim()} » à ma liste
+            </button>
+            <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.gray, marginTop:6, textAlign:"center" }}>Sans choisir de marque : tu préciseras plus tard, ou en magasin.</div>
+          </div>
+        )
+      )}
+      {!typeOuvert && !searching && !searchError && searchResults.length > 0 && (achatsRecherche.length > 0 || searchQuery.trim().length >= 2) && (
+        <div style={{ fontFamily:"'Nunito',sans-serif", fontWeight:800, fontSize:12.5, color:C.gray, margin:"0 2px 6px" }}>Ou choisir dans les rayons :</div>
+      )}
       {!typeOuvert && !searching && !searchError && searchResults.length > 0 && (
         <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:20 }}>
           {/* Chantier 266 — grille de vignettes façon drive : un type de produit
@@ -5314,22 +5359,6 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
         <div style={{ background:C.grayLight, borderRadius:12, padding:"16px", textAlign:"center", marginBottom:16 }}>
           <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:13, color:C.gray }}>Aucun produit trouvé pour « {searchQuery} »</div>
         </div>
-      )}
-      {/* Chantier 305 — la recherche ne bloque plus la liste. */}
-      {!typeOuvert && !searching && !searchError && searchQuery.trim().length >= 2 && (
-        motNote && decouperBesoins(searchQuery.replace(/[,;]/g, ' '))[0] === motNote ? (
-          <div style={{ background:"#E7F5ED", borderRadius:12, padding:"12px 14px", marginBottom:16, fontFamily:"'Nunito',sans-serif", fontSize:13.5, fontWeight:800, color:"#12854B", textAlign:"center" }}>
-            ✓ « {motNote} » est dans ta liste. Tu pourras le préciser plus tard.
-          </div>
-        ) : (
-          <div style={{ marginBottom:16, textAlign:"center" }}>
-            {searchResults.length > 0 && <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12.5, color:C.gray, fontWeight:700, marginBottom:6 }}>Pas ce que tu cherches ?</div>}
-            <button onClick={noterRecherche} style={{ width:"100%", minHeight:48, border:`1.5px solid ${C.blue}`, background:C.white, color:C.blue, borderRadius:14, padding:"12px 14px", fontFamily:"'Nunito',sans-serif", fontWeight:900, fontSize:14.5, cursor:"pointer" }}>
-              ＋ Ajouter « {searchQuery.trim()} » à ma liste
-            </button>
-            <div style={{ fontFamily:"'Nunito',sans-serif", fontSize:12, color:C.gray, marginTop:6 }}>Tu pourras le cocher en magasin, même sans prix.</div>
-          </div>
-        )
       )}
       {choixBesoin && (
         <div role="dialog" aria-modal="true" aria-label="Préciser un besoin déjà noté" onClick={()=>repondreChoixBesoin('fermer')}
@@ -12711,7 +12740,7 @@ export default function App() {
             onPhotoEtiquette={estFrancois ? (article)=>setEtiquetteArticle(article) : null} articlesPhotographies={articlesPhotographies}
             onRafale={estFrancois ? ()=>setShowRafaleEtiquettes(true) : null}/>}
           {loaded && tab==="list"      && <ListTab achatsParLigne={achatsParLigne} onReprendreAchat={reprendreAchat} variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
-          {loaded && tab==="catalog"   && <CatalogTab   liaisonsProposees={liaisonsProposees} onRelier={relierArticle} onSetMarquePref={setMarquePrefItem} focusRecherche={modeCatalogue==="recherche"} items={items} onAdd={addItem} onUpdate={updateItem} onRemove={removeItem} setTab={setTab} onDicter={accesAvance ? ()=>setTab("micro") : null}/>}
+          {loaded && tab==="catalog"   && <CatalogTab   achatsDetail={achatsDetail} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} onSetMarquePref={setMarquePrefItem} focusRecherche={modeCatalogue==="recherche"} items={items} onAdd={addItem} onUpdate={updateItem} onRemove={removeItem} setTab={setTab} onDicter={accesAvance ? ()=>setTab("micro") : null}/>}
           {/* Chantier 160 — des courses en cours : on peut y revenir d'ici. */}
           {loaded && tab==="compare" && sessionCoursesAccessible && sessionCoursesActive && (
             <div style={{ margin:"12px 16px 0", background:"#FFF8DC", borderRadius:14, padding:"10px 12px", display:"flex", alignItems:"center", gap:10 }}>
