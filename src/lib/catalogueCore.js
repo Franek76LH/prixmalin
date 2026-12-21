@@ -34,7 +34,11 @@ export function formatVariante(variante) {
 // Jamais le nom d'une marque de distributeur (règle du comparateur) ; pas de
 // répétition quand le libellé contient déjà la marque (« Pepsi zéro 1,5L »).
 export function etiquetteMarqueEtFormat(variante) {
-  const format = formatVariante(variante);
+  // Chantier 310 — sans libellé, la quantité se lit comme sur le paquet :
+  // « 255 g », pas « 0,255 kg » (vu dans « Ma liste » le 21/12). Affichage
+  // seulement : formatVariante (clé de rapprochement) ne change pas.
+  const sansLibelle = variante && !(variante.libelle && variante.libelle.trim());
+  const format = (sansLibelle && formatFormatStructure(variante)) || formatVariante(variante);
   const marque = variante?.marques?.est_mdd === true ? null : (variante?.marques?.nom || '').trim() || null;
   if (!marque) return format;
   const aplati = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
