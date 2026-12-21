@@ -114,6 +114,8 @@ import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAuto
 import { decouperBesoins, besoinPourProduit } from "./lib/besoinsListe";
 import CarteAchat from "./components/v2/CarteAchat";
 import { resumerAchats, achatsPourBesoin } from "./lib/achatsDetail";
+import { fichesPourPreciser, optionsPreciser, libelleMinimum } from "./lib/preferencesLigne";
+import { motsUtiles as motsUtilesListe } from "./lib/liaisonAutoListe";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
 // relecture avant d'appliquer, garde-fou de mots communs sur le texte BRUT.
 import { construireRecapitulatif } from "./lib/coherenceAssociation";
@@ -263,6 +265,13 @@ const SELECT_LISTE_BASE = `id, texte_libre, libelle_saisi, quantite, format_sele
   produit:produits(id, nom_reference),
   variante:variantes_produit(id, libelle, quantite_nette, unite_quantite, nombre_unites, marques(nom, est_mdd))`;
 async function lireListeCourses(utilisateurId) {
+  // Chantier 311 — avec les préférences de la ligne (« plutôt cette marque »,
+  // « au moins tant »). Même filet : refusée -> lecture d'avant, jamais bloquée.
+  const avecPreferences = await supabase.from('liste_courses')
+    .select(`${SELECT_LISTE_BASE}, marque_id, marque_ligne:marques!liste_courses_marque_id_fkey(id, nom), marque_preferee_id, quantite_min, unite_min, marque_preferee:marques!liste_courses_marque_preferee_id_fkey(id, nom)`)
+    .eq('utilisateur_id', utilisateurId).order('cree_le');
+  if (!avecPreferences.error) return avecPreferences;
+  console.error('[liste] lecture avec les préférences refusée, lecture sans :', avecPreferences.error);
   const avecMarque = await supabase.from('liste_courses')
     .select(`${SELECT_LISTE_BASE}, marque_id, marque_ligne:marques!liste_courses_marque_id_fkey(id, nom)`)
     .eq('utilisateur_id', utilisateurId).order('cree_le');
@@ -4992,6 +5001,108 @@ function DetailTypeCatalogue({ groupe, lignesPrix, items, onAdd, onUpdate, onRem
   );
 }
 
+// Chantier 311 — « Préciser » un besoin, dans l'ordre de François : la marque,
+// puis la variante, puis la quantité minimum. Chaque étape est facultative
+// (« Peu importe ») : ce sont des préférences, pas des obligations. Lot A : on
+// enregistre et on affiche ; le comparateur ne les lit pas encore.
+function PreciserSheet({ item, achats = [], onClose, onEnregistrer }) {
+  const F = "'Nunito',sans-serif";
+  useFermerParRetour(onClose);
+  const [etat, setEtat] = useState({ charge: false, fiches: [], variantes: [] });
+  const [produit, setProduit] = useState(item.produit_id ?? null);
+  const [marque, setMarque] = useState(item.marque_preferee_id ?? null);
+  const [minimum, setMinimum] = useState(item.quantite_min != null && item.unite_min ? { quantite: item.quantite_min, unite: item.unite_min } : null);
+  const [occupe, setOccupe] = useState(false);
+  useEffect(() => {
+    let annule = false;
+    (async () => {
+      let fiches = [], variantes = [];
+      try {
+        const premier = motsUtilesListe(item.product)[0] || item.product;
+        const { data: trouvees } = await supabase.rpc('rechercher_produits_catalogue_v3', { p_terme: premier });
+        fiches = fichesPourPreciser(item.product, trouvees, item.produit_id ? { produit_id: item.produit_id, produit_nom: item.product } : null);
+        if (fiches.length) {
+          const { data } = await supabase.from('variantes_produit')
+            .select('id, produit_id, quantite_nette, unite_quantite, nombre_unites, marques(id, nom, est_mdd)')
+            .eq('actif', true).in('produit_id', fiches.map(f => f.produit_id)).limit(600);
+          variantes = Array.isArray(data) ? data : [];
+        }
+      } catch { /* panne : on propose ce qu'on a, la feuille reste utilisable */ }
+      if (!annule) setEtat({ charge: true, fiches, variantes });
+    })();
+    return () => { annule = true; };
+  }, [item.id, item.product, item.produit_id]);
+  const options = useMemo(
+    () => optionsPreciser(etat.variantes, { produitChoisi: produit, marquesAchetees: achats.map(a => a.marque) }),
+    [etat.variantes, produit, achats]
+  );
+  // Une marque ou un minimum qui n'existe plus pour la variante choisie reste
+  // affiché (c'est le choix de l'utilisateur), simplement ajouté aux pastilles.
+  const marques = marque && !options.marques.some(m => m.id === marque) && item.marque_preferee_id === marque && item.marque_preferee_nom
+    ? [{ id: marque, nom: item.marque_preferee_nom }, ...options.marques] : options.marques;
+  const memeMin = (a, b) => !!a && !!b && a.unite === b.unite && Math.abs(a.quantite - b.quantite) < 0.00001;
+  const minimums = minimum && !options.minimums.some(m => memeMin(m, minimum))
+    ? [{ ...minimum, libelle: libelleMinimum(minimum.quantite, minimum.unite) }, ...options.minimums] : options.minimums;
+  const pastille = (actif) => ({ border:`1.5px solid ${actif ? C.red : C.grayLight}`, background: actif ? C.blueLight : C.white, color: actif ? C.red : C.text, borderRadius:99, padding:"8px 13px", minHeight:38, fontFamily:F, fontWeight:800, fontSize:13.5, cursor:"pointer" });
+  const titre = { fontFamily:F, fontWeight:900, fontSize:14, color:C.text, margin:"16px 0 8px" };
+  const ligne = { display:"flex", flexWrap:"wrap", gap:8 };
+  const enregistrer = async () => {
+    if (occupe) return;
+    setOccupe(true);
+    const fiche = produit ? etat.fiches.find(f => f.produit_id === produit) : null;
+    const ok = await onEnregistrer({
+      produit: fiche && fiche.produit_id !== item.produit_id ? fiche : null,
+      marque_preferee_id: marque, quantite_min: minimum?.quantite ?? null, unite_min: minimum?.unite ?? null,
+    });
+    setOccupe(false);
+    if (ok === true) onClose();
+  };
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`Préciser ${item.product}`} onClick={onClose}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.45)", zIndex:400, display:"flex", alignItems:"flex-end", justifyContent:"center" }}>
+      <div onClick={e=>e.stopPropagation()} style={{ width:"100%", maxWidth:430, maxHeight:"88vh", overflowY:"auto", background:C.white, borderRadius:"20px 20px 0 0", padding:"20px 18px calc(18px + env(safe-area-inset-bottom, 0px))", animation:"slideUp .2s ease-out" }}>
+        <div style={{ fontFamily:F, fontWeight:900, fontSize:18, color:C.text }}>Préciser « {item.product} »</div>
+        <div style={{ fontFamily:F, fontSize:13, color:C.gray, marginTop:4, lineHeight:1.4 }}>Ce sont tes préférences, pas des obligations : tu restes libre de changer en rayon.</div>
+        {!etat.charge ? (
+          <div style={{ fontFamily:F, fontSize:13, color:C.gray, margin:"20px 0" }}>Chargement…</div>
+        ) : (
+          <>
+            <div style={titre}>1. Plutôt quelle marque ?</div>
+            <div style={ligne}>
+              <button onClick={()=>setMarque(null)} aria-pressed={!marque} style={pastille(!marque)}>Peu importe</button>
+              {marques.map(m => (
+                <button key={m.id} onClick={()=>setMarque(m.id)} aria-pressed={marque === m.id} style={pastille(marque === m.id)}>{m.nom}{m.dejaAchetee ? " · déjà achetée" : ""}</button>
+              ))}
+            </div>
+            {marques.length === 0 && <div style={{ fontFamily:F, fontSize:12, color:C.gray, marginTop:6 }}>Pas encore de marque connue pour ce produit.</div>}
+
+            <div style={titre}>2. Quelle variante ?</div>
+            <div style={ligne}>
+              {!item.produit_id && <button onClick={()=>setProduit(null)} aria-pressed={!produit} style={pastille(!produit)}>Peu importe</button>}
+              {etat.fiches.map(f => (
+                <button key={f.produit_id} onClick={()=>setProduit(f.produit_id)} aria-pressed={produit === f.produit_id} style={pastille(produit === f.produit_id)}>{f.produit_nom}</button>
+              ))}
+            </div>
+            {etat.fiches.length === 0 && <div style={{ fontFamily:F, fontSize:12, color:C.gray, marginTop:6 }}>Ce produit n'est pas encore dans le catalogue : il reste sur ta liste tel quel.</div>}
+
+            <div style={titre}>3. Au moins quelle quantité ?</div>
+            <div style={ligne}>
+              <button onClick={()=>setMinimum(null)} aria-pressed={!minimum} style={pastille(!minimum)}>Peu importe</button>
+              {minimums.map(m => (
+                <button key={`${m.unite}:${m.quantite}`} onClick={()=>setMinimum({ quantite: m.quantite, unite: m.unite })} aria-pressed={memeMin(m, minimum)} style={pastille(memeMin(m, minimum))}>{m.libelle}</button>
+              ))}
+            </div>
+          </>
+        )}
+        <button onClick={enregistrer} disabled={!etat.charge || occupe} style={{ width:"100%", minHeight:50, marginTop:20, border:"none", background:C.red, color:"#fff", borderRadius:14, padding:"13px", fontFamily:F, fontWeight:900, fontSize:15, cursor:"pointer", opacity: (!etat.charge || occupe) ? 0.6 : 1 }}>
+          {occupe ? "Enregistrement…" : "Enregistrer"}
+        </button>
+        <button onClick={onClose} style={{ width:"100%", minHeight:44, border:"none", background:"none", color:C.gray, fontFamily:F, fontWeight:800, fontSize:13.5, cursor:"pointer" }}>Annuler</button>
+      </div>
+    </div>
+  );
+}
+
 function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null, focusRecherche = false, liaisonsProposees = {}, onRelier = null, onSetMarquePref = null, achatsDetail = [] }) {
   const [categories,      setCategories]      = useState([]);
   const [catLoading,      setCatLoading]      = useState(true);
@@ -5851,7 +5962,7 @@ function EditItemSheet({ item, onClose, onSave }) {
 }
 
 // ── LIST TAB ──────────────────────────────────────────────────────────────────
-function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites, saveFavorites, onSetMarquePref, itemsReportes = [], onReactiverReporte, onSupprimerReporte, achatsParLigne = {}, onReprendreAchat = null, liaisonsProposees = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onOuvrirFavoris = null, variantesHabituelles = null }) {
+function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites, saveFavorites, onSetMarquePref, itemsReportes = [], onReactiverReporte, onSupprimerReporte, achatsParLigne = {}, onReprendreAchat = null, achatsDetail = [], onPreciserLigne = null, liaisonsProposees = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onOuvrirFavoris = null, variantesHabituelles = null }) {
   const [showFavModal, setShowFavModal] = useState(false);
   const [editItem,     setEditItem]     = useState(null);
   // Chantier 224 — rayon de chaque produit de la liste, pour le dessin de
@@ -5860,6 +5971,7 @@ function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites
   // Chantier 228 — toucher la vignette d'un produit l'affiche en grand (même
   // visionneuse que la fiche produit ; seulement s'il y a une vraie photo).
   const [photoAgrandie, setPhotoAgrandie] = useState(null);
+  const [ligneAPreciser, setLigneAPreciser] = useState(null); // Chantier 311
   const cleRayonsListe = cleProduitsListe(items);
   useEffect(() => {
     if (!cleRayonsListe) return;
@@ -5915,6 +6027,10 @@ function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites
   // et la fenêtre des courses habituelles.
   return (
     <div>
+      {ligneAPreciser && onPreciserLigne && (
+        <PreciserSheet item={ligneAPreciser} achats={achatsPourBesoin(ligneAPreciser.product, achatsDetail, liaisonsProposees[ligneAPreciser.id])}
+          onClose={() => setLigneAPreciser(null)} onEnregistrer={(choix) => onPreciserLigne(ligneAPreciser, choix)} />
+      )}
       <ListeCourses
         items={items} itemsReportes={itemsReportes} nbFavoris={favorites.length}
         vignette={(item) => (
@@ -5935,6 +6051,7 @@ function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites
         }}
         propositions={liaisonsProposees} onRelier={onRelier} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={onAnnulerLiaison}
         achats={achatsParLigne} onReprendre={onReprendreAchat}
+        onPreciser={onPreciserLigne ? setLigneAPreciser : null}
         photoAchat={(achat, item) => (
           <PhotoProduit varianteId={achat.variante_id} taille="thumb" radius={8}
             fallback={<div aria-hidden="true" style={{ width:"100%", height:"100%", borderRadius:8, background:"#F5F5F7", display:"flex", alignItems:"center", justifyContent:"center", fontSize:22 }}>{emojiArticleListe({ ...item, product: achat.produit_nom, produit_id: achat.produit_id }, rayonsListe, guessCategory)}</div>} />
@@ -12585,6 +12702,25 @@ export default function App() {
     if (ok === true && achat.est_mdd && item.marque_pref !== 'mdd') setMarquePrefItem(item.id, 'mdd');
     return ok;
   };
+  // Chantier 311 — enregistrer les préférences d'une ligne (et, si une variante
+  // a été choisie, relier la ligne à cette fiche : même ligne, même quantité).
+  const preciserLigne = async (item, choix) => {
+    const payload = { marque_preferee_id: choix.marque_preferee_id ?? null, quantite_min: choix.quantite_min ?? null, unite_min: choix.quantite_min != null ? (choix.unite_min ?? null) : null };
+    if (choix.produit?.produit_id) {
+      if (!item.produit_id) retenirChoix(item.product, choix.produit);
+      Object.assign(payload, { produit_id: choix.produit.produit_id, texte_libre: null, variante_produit_id: null, format_selectionne: null, marque_id: null, libelle_saisi: null });
+    }
+    try {
+      const { data, error } = await supabase.from('liste_courses').update(payload).eq('id', item.id).select('id').single();
+      if (error || !data?.id) throw error || new Error('Mise à jour sans id retourné');
+    } catch (e) {
+      console.error('Erreur préférences de la ligne :', e);
+      showAppToast("⚠️ Sauvegarde échouée, vérifie ta connexion", false);
+      return false;
+    }
+    try { await chargerListe(); } catch { /* enregistré ; l'écran se remettra à jour au prochain chargement */ }
+    return true;
+  };
   const achatsParLigne = useMemo(() => {
     const parLigne = {};
     if (achatsDetail.length === 0) return parLigne;
@@ -12739,7 +12875,7 @@ export default function App() {
           {loaded && tab==="courses" && sessionCoursesAccessible && sessionCoursesActive && <CoursesTab session={sessionCoursesActive} onChangerEtat={changerEtatArticleSession} onAjouterNote={ajouterNoteCourses} onSupprimerNote={supprimerNoteCourses} onRemplacer={remplacerArticleCourses} onAnnulerRemplacement={annulerRemplacementCourses} onChangerVariante={changerVarianteArticleCourses} onTerminer={demanderTerminerCourses} onPasserEnCaisse={()=>setCaisseCourses(true)} onAnnulerCourses={()=>annulerCoursesVersListe()} syncEchec={syncCoursesEchec}
             onPhotoEtiquette={estFrancois ? (article)=>setEtiquetteArticle(article) : null} articlesPhotographies={articlesPhotographies}
             onRafale={estFrancois ? ()=>setShowRafaleEtiquettes(true) : null}/>}
-          {loaded && tab==="list"      && <ListTab achatsParLigne={achatsParLigne} onReprendreAchat={reprendreAchat} variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
+          {loaded && tab==="list"      && <ListTab achatsDetail={achatsDetail} onPreciserLigne={preciserLigne} achatsParLigne={achatsParLigne} onReprendreAchat={reprendreAchat} variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
           {loaded && tab==="catalog"   && <CatalogTab   achatsDetail={achatsDetail} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} onSetMarquePref={setMarquePrefItem} focusRecherche={modeCatalogue==="recherche"} items={items} onAdd={addItem} onUpdate={updateItem} onRemove={removeItem} setTab={setTab} onDicter={accesAvance ? ()=>setTab("micro") : null}/>}
           {/* Chantier 160 — des courses en cours : on peut y revenir d'ici. */}
           {loaded && tab==="compare" && sessionCoursesAccessible && sessionCoursesActive && (

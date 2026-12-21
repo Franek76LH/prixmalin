@@ -9,6 +9,7 @@ import { useState, useEffect } from 'react';
 import { T } from './theme';
 import { IconePlus, IconeCroix, IconeCrayon, IconeCoche, IconeMicro } from './Icones';
 import CarteAchat from './CarteAchat';
+import { libellePreferences } from '../../lib/preferencesLigne';
 
 function Section({ titre, children }) {
   return (
@@ -58,9 +59,11 @@ function ChampBesoins({ onNoter }) {
   );
 }
 
-function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier, reliTouteSeule = false, onAnnulerLiaison = null, achats = null, onReprendre = null, photoAchat = null }) {
+function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier, reliTouteSeule = false, onAnnulerLiaison = null, achats = null, onReprendre = null, photoAchat = null, onPreciser = null }) {
   const pref = item.marque_pref === 'mdd' ? 'mdd' : 'nationale';
   const sousTitre = [item.formatDisplay ?? item.format, item.qty > 1 ? `× ${item.qty}` : null].filter(Boolean).join(' · ');
+  // Chantier 311 — préférences de la ligne : « plutôt Herta · au moins 200 g ».
+  const preferences = libellePreferences(item);
   return (
     <div style={{ padding: '12px 8px 12px 12px', borderBottom: dernier ? 'none' : `1px solid ${T.trait}`, background: fait ? '#FAFBFA' : 'transparent' }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -77,6 +80,7 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
           {item.brand ? `${item.brand} · ` : ''}{item.product}
         </div>
         {sousTitre && <div style={{ fontFamily: T.police, fontSize: 12.5, color: T.texteLeger, marginTop: 1 }}>{sousTitre}</div>}
+        {preferences && <div style={{ fontFamily: T.police, fontWeight: 800, fontSize: 12.5, color: fait ? T.texteLeger : T.bleu, marginTop: 2 }}>{preferences}</div>}
       </div>
       {!fait && onModifier && <BoutonRond onClick={onModifier} label={`Modifier ${item.product}`}><IconeCrayon width={16} height={16} /></BoutonRond>}
       <BoutonRond onClick={onSupprimer} label={`Retirer ${item.product}`} fond="transparent" couleur={T.texteLeger}><IconeCroix width={16} height={16} /></BoutonRond>
@@ -112,6 +116,15 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
             ))}
           </div>
         )}
+        {/* Chantier 311 — « Préciser » : marque, variante, quantité minimum, chacune
+            facultative. Pas sur une ligne qui porte déjà un paquet précis. */}
+        {!fait && onPreciser && !item.variante_produit_id && (
+          <div style={{ marginTop: 8, marginLeft: vignette ? 84 : 36 }}>
+            <button onClick={() => onPreciser(item)} style={{ border: `1.5px solid ${T.trait}`, background: '#fff', color: T.texte, borderRadius: 10, padding: '7px 12px', minHeight: 36, fontFamily: T.police, fontWeight: 800, fontSize: 12.5, cursor: 'pointer' }}>
+              {preferences ? 'Modifier mes préférences' : 'Préciser : marque, variante, quantité'}
+            </button>
+          </div>
+        )}
         {/* Préférence de marque de CETTE ligne (liste_courses.marque_pref) :
             « Grandes marques » écarte les marques de magasin (sauf produit qui
             n'existe qu'ainsi), « Toutes marques » les inclut.
@@ -135,7 +148,7 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
 export default function ListeCourses({
   items = [], itemsReportes = [], nbFavoris = 0, vignette = null,
   onCocher, onModifier, onSupprimer, onMarque, onReactiverReporte, onSupprimerReporte,
-  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null, onNoter = null, achats = {}, onReprendre = null, photoAchat = null,
+  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null, onNoter = null, achats = {}, onReprendre = null, photoAchat = null, onPreciser = null,
   encartAAcheter = null,
 }) {
   // Chantier 184 — « Retirer les articles pris » en deux appuis (le second
@@ -214,7 +227,7 @@ export default function ListeCourses({
           {aAcheter.map((item, i) => (
             <Ligne key={item.id} item={item} fait={false} dernier={i === aAcheter.length - 1} vignette={vignette}
               onCocher={() => onCocher(item.id)} onModifier={() => onModifier(item)} onSupprimer={() => onSupprimer(item.id)} onMarque={onMarque}
-              propositions={propositions[item.id]} onRelier={onRelier} achats={achats[item.id]} onReprendre={onReprendre} photoAchat={photoAchat}
+              propositions={propositions[item.id]} onRelier={onRelier} achats={achats[item.id]} onReprendre={onReprendre} photoAchat={photoAchat} onPreciser={onPreciser}
               reliTouteSeule={!!reliesTousSeuls[item.id]} onAnnulerLiaison={onAnnulerLiaison ? () => onAnnulerLiaison(item) : null} />
           ))}
         </Section>

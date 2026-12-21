@@ -78,6 +78,11 @@ export function mapperLigneListeCourses(row) {
     marque_nom:          marqueNom,
     produit:             row.produit ?? null,
     variante:            row.variante ?? null,
+    // Chantier 311 — préférences de la ligne : « plutôt cette marque », « au moins tant ».
+    marque_preferee_id:  row.marque_preferee_id ?? null,
+    marque_preferee_nom: row.marque_preferee?.nom ?? null,
+    quantite_min:        row.quantite_min != null ? Number(row.quantite_min) : null,
+    unite_min:           row.unite_min ?? null,
   };
 }
 
