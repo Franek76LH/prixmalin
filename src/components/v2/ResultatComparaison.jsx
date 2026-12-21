@@ -63,17 +63,14 @@ export default function ResultatComparaison({
         {/* Le détail, produit par produit */}
         <div style={{ borderTop: `1px solid ${T.trait}` }}>
           {lignes.map((l, i) => (
-            <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', borderBottom: i === lignes.length - 1 ? 'none' : `1px solid ${T.trait}` }}>
+            <div key={l.id} style={{ padding: '11px 16px', borderBottom: i === lignes.length - 1 ? 'none' : `1px solid ${T.trait}` }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontFamily: T.police, fontWeight: 800, fontSize: 14, color: l.manquant ? T.texteLeger : T.texte, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {l.nom}
                   {l.marqueMagasin && <span style={{ marginLeft: 6, background: T.fond, color: T.texteDoux, borderRadius: 5, padding: '1px 6px', fontSize: 10, fontWeight: 900, verticalAlign: 'middle' }}>Marque de magasin</span>}
                 </div>
                 {l.sousTitre && <div style={{ fontFamily: T.police, fontSize: 12, color: T.texteLeger, marginTop: 1 }}>{l.sousTitre}</div>}
-                {/* Chantier 311, lot B — ce que les préférences de la ligne ont donné ici. */}
-                {!l.manquant && l.notesPreference?.map((note, i) => (
-                  <div key={i} style={{ fontFamily: T.police, fontSize: 11.5, fontWeight: 800, color: note.startsWith('💡') ? '#B45309' : T.bleu, marginTop: 2, whiteSpace: 'normal' }}>{note}</div>
-                ))}
               </div>
               {l.manquant ? (
                 <span style={{ fontFamily: T.police, fontSize: 12, fontWeight: 800, color: T.texteLeger, flexShrink: 0 }}>pas de prix ici</span>
@@ -84,6 +81,11 @@ export default function ResultatComparaison({
                   {l.ancien && <div style={{ fontFamily: T.police, fontSize: 11, color: '#B45309', fontWeight: 800, marginTop: 1 }}>{l.ancien}</div>}
                 </div>
               )}
+            </div>
+            {/* Chantier 311, lot B — ce que les préférences de la ligne ont donné ici (pleine largeur). */}
+            {!l.manquant && l.notesPreference?.map((note, j) => (
+              <div key={j} style={{ fontFamily: T.police, fontSize: 11.5, fontWeight: 800, color: note.startsWith('💡') ? '#B45309' : T.bleu, marginTop: 3 }}>{note}</div>
+            ))}
             </div>
           ))}
         </div>
