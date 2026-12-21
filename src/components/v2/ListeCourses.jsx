@@ -8,6 +8,7 @@
 import { useState, useEffect } from 'react';
 import { T } from './theme';
 import { IconePlus, IconeCroix, IconeCrayon, IconeCoche, IconeMicro } from './Icones';
+import { libelleDernierAchat } from '../../lib/achatsDetail';
 
 function Section({ titre, children }) {
   return (
@@ -57,7 +58,7 @@ function ChampBesoins({ onNoter }) {
   );
 }
 
-function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier, reliTouteSeule = false, onAnnulerLiaison = null }) {
+function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier, reliTouteSeule = false, onAnnulerLiaison = null, achats = null, onReprendre = null }) {
   const pref = item.marque_pref === 'mdd' ? 'mdd' : 'nationale';
   const sousTitre = [item.formatDisplay ?? item.format, item.qty > 1 ? `× ${item.qty}` : null].filter(Boolean).join(' · ');
   return (
@@ -89,10 +90,33 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
             )}
           </div>
         )}
+        {/* Chantier 307 — besoin noté : les paquets DÉJÀ ACHETÉS, en détail
+            (marque d'abord, puis produit, format, magasin, date, prix payé).
+            Un appui reprend ce paquet sur cette ligne. */}
+        {!fait && achats?.length > 0 && onReprendre && (
+          <div style={{ marginTop: 8, marginLeft: vignette ? 84 : 36 }}>
+            <div style={{ fontFamily: T.police, fontWeight: 800, fontSize: 11.5, color: T.texteLeger, marginBottom: 6 }}>Déjà acheté — reprendre ce paquet :</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {achats.map(a => {
+                const detail = [a.format, libelleDernierAchat(a)].filter(Boolean).join(' · ');
+                return (
+                  <button key={a.variante_id} onClick={() => onReprendre(item, a)} aria-label={`Reprendre ${[a.marque, a.produit_nom, a.format].filter(Boolean).join(' ')}`} style={{
+                    textAlign: 'left', border: `1px solid ${T.trait}`, background: '#fff', borderRadius: 12, padding: '8px 10px', cursor: 'pointer', minHeight: 44,
+                  }}>
+                    <span style={{ display: 'block', fontFamily: T.police, fontWeight: 800, fontSize: 13, color: T.texte, lineHeight: 1.25 }}>
+                      {a.marque ? <span style={{ color: T.bleu }}>{a.marque} · </span> : null}{a.produit_nom}
+                    </span>
+                    {detail && <span style={{ display: 'block', fontFamily: T.police, fontSize: 12, color: T.texteLeger, marginTop: 2 }}>{detail}{a.nb > 1 ? ` · acheté ${a.nb} fois` : ''}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {/* Chantier 126 — produit écrit en texte libre : fiches proposées. */}
         {!fait && propositions?.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 8, marginLeft: vignette ? 84 : 36 }}>
-            <span style={{ fontFamily: T.police, fontWeight: 800, fontSize: 11.5, color: T.texteLeger }}>Tu veux dire :</span>
+            <span style={{ fontFamily: T.police, fontWeight: 800, fontSize: 11.5, color: T.texteLeger, flexBasis: achats?.length ? '100%' : 'auto' }}>{achats?.length ? 'Ou un type de produit, sans marque précise :' : 'Tu veux dire :'}</span>
             {propositions.map(p => (
               <button key={p.produit_id} onClick={() => onRelier?.(item, p)} style={{ border: `1px solid ${T.bleu}`, background: '#fff', color: T.bleu, borderRadius: 99, padding: '4px 10px', fontFamily: T.police, fontWeight: 800, fontSize: 11.5, cursor: 'pointer' }}>{p.produit_nom}{p.memorise ? ' · comme d\'habitude' : p.dejaAchete ? ' · déjà acheté' : ''}</button>
             ))}
@@ -119,7 +143,7 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
 export default function ListeCourses({
   items = [], itemsReportes = [], nbFavoris = 0, vignette = null,
   onCocher, onModifier, onSupprimer, onMarque, onReactiverReporte, onSupprimerReporte,
-  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null, onNoter = null,
+  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null, onNoter = null, achats = {}, onReprendre = null,
   encartAAcheter = null,
 }) {
   // Chantier 184 — « Retirer les articles pris » en deux appuis (le second
@@ -198,7 +222,7 @@ export default function ListeCourses({
           {aAcheter.map((item, i) => (
             <Ligne key={item.id} item={item} fait={false} dernier={i === aAcheter.length - 1} vignette={vignette}
               onCocher={() => onCocher(item.id)} onModifier={() => onModifier(item)} onSupprimer={() => onSupprimer(item.id)} onMarque={onMarque}
-              propositions={propositions[item.id]} onRelier={onRelier}
+              propositions={propositions[item.id]} onRelier={onRelier} achats={achats[item.id]} onReprendre={onReprendre}
               reliTouteSeule={!!reliesTousSeuls[item.id]} onAnnulerLiaison={onAnnulerLiaison ? () => onAnnulerLiaison(item) : null} />
           ))}
         </Section>

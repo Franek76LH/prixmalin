@@ -112,6 +112,7 @@ import { rapprocherEtiquettes, chargerIndices as chargerIndicesEtiquettes } from
 import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
 import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAutoTapee";
 import { decouperBesoins, besoinPourProduit } from "./lib/besoinsListe";
+import { resumerAchats, achatsPourBesoin } from "./lib/achatsDetail";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
 // relecture avant d'appliquer, garde-fou de mots communs sur le texte BRUT.
 import { construireRecapitulatif } from "./lib/coherenceAssociation";
@@ -5821,7 +5822,7 @@ function EditItemSheet({ item, onClose, onSave }) {
 }
 
 // ── LIST TAB ──────────────────────────────────────────────────────────────────
-function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites, saveFavorites, onSetMarquePref, itemsReportes = [], onReactiverReporte, onSupprimerReporte, liaisonsProposees = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onOuvrirFavoris = null, variantesHabituelles = null }) {
+function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites, saveFavorites, onSetMarquePref, itemsReportes = [], onReactiverReporte, onSupprimerReporte, achatsParLigne = {}, onReprendreAchat = null, liaisonsProposees = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onOuvrirFavoris = null, variantesHabituelles = null }) {
   const [showFavModal, setShowFavModal] = useState(false);
   const [editItem,     setEditItem]     = useState(null);
   // Chantier 224 — rayon de chaque produit de la liste, pour le dessin de
@@ -5904,6 +5905,7 @@ function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites
           }
         }}
         propositions={liaisonsProposees} onRelier={onRelier} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={onAnnulerLiaison}
+        achats={achatsParLigne} onReprendre={onReprendreAchat}
         encartAAcheter={<CarteMemePrixMeilleureNote items={items} onRemplacer={updateItem} />}
       />
 
@@ -12445,6 +12447,28 @@ export default function App() {
         () => { if (!annule) setAchatsHabituels({}); });
     return () => { annule = true; };
   }, [idPourAchats, nbArchivesPourAchats]);
+  // Chantier 307 — « déjà acheté », en détail : les paquets réellement achetés
+  // (marque, format, magasin, date, prix payé), lus dans SES tickets. Deux
+  // lectures simples ; en cas d'échec, rien n'est affiché (jamais bloquant).
+  const [achatsDetail, setAchatsDetail] = useState([]);
+  useEffect(() => {
+    if (!idPourAchats) return;
+    let annule = false;
+    (async () => {
+      try {
+        const { data: lignes, error } = await supabase.from('lignes_ticket')
+          .select('produit_id, variante_produit_id, prix_unitaire, montant_net, quantite, tickets!inner(date_ticket, magasins(nom))')
+          .not('variante_produit_id', 'is', null).order('cree_le', { ascending: false }).limit(2000);
+        if (error || !Array.isArray(lignes) || lignes.length === 0) return;
+        const ids = [...new Set(lignes.map(l => l.variante_produit_id))].slice(0, 400);
+        const { data: variantes, error: errV } = await supabase.from('variantes_produit')
+          .select('id, produit_id, quantite_nette, unite_quantite, nombre_unites, produits(nom_reference), marques(nom, est_mdd)').in('id', ids);
+        if (errV || annule) return;
+        setAchatsDetail(resumerAchats(lignes, variantes));
+      } catch { /* silencieux : pas de détail, les propositions restent */ }
+    })();
+    return () => { annule = true; };
+  }, [idPourAchats, nbArchivesPourAchats]);
   // Chantier 157 — mémoire personnelle : ce que l'utilisateur a déjà choisi
   // pour un mot (« coca » -> Cola zéro). Carnet privé `memoire_liste`. null =
   // pas encore lu ; {} = vide ou illisible (on fait alors comme avant).
@@ -12517,6 +12541,27 @@ export default function App() {
       ? { ...base, ...fiche, variante_produit_id: trouvee.variante.id }
       : { ...base, ...fiche, marque_id: trouvee.marque_id });
   };
+
+  // Chantier 307 — reprendre un paquet déjà acheté pour un besoin noté : même
+  // ligne, même quantité, la marque et le format du paquet. Le choix de la
+  // fiche est retenu dans le carnet (« comme d'habitude » la prochaine fois).
+  const reprendreAchat = async (item, achat) => {
+    retenirChoix(item.product, { produit_id: achat.produit_id, produit_nom: achat.produit_nom });
+    const ok = await updateItem({ id: item.id, product: achat.produit_nom, brand: achat.marque || '', format: '', formatDisplay: [achat.marque, achat.format].filter(Boolean).join(' · '),
+      qty: item.qty, produit_id: achat.produit_id, variante_produit_id: achat.variante_id });
+    if (ok === true && achat.est_mdd && item.marque_pref !== 'mdd') setMarquePrefItem(item.id, 'mdd');
+    return ok;
+  };
+  const achatsParLigne = useMemo(() => {
+    const parLigne = {};
+    if (achatsDetail.length === 0) return parLigne;
+    for (const i of items) {
+      if (!i?.id || i.produit_id || i.checked) continue;
+      const trouves = achatsPourBesoin(i.product, achatsDetail, liaisonsProposees[i.id]);
+      if (trouves.length) parLigne[i.id] = trouves;
+    }
+    return parLigne;
+  }, [items, achatsDetail, liaisonsProposees]);
 
   // Chantier 231 — mot tapé = nom exact d'UNE seule fiche : relié tout seul
   // (comme au micro), visible sur la ligne avec « Annuler ». Une ligne n'est
@@ -12661,7 +12706,7 @@ export default function App() {
           {loaded && tab==="courses" && sessionCoursesAccessible && sessionCoursesActive && <CoursesTab session={sessionCoursesActive} onChangerEtat={changerEtatArticleSession} onAjouterNote={ajouterNoteCourses} onSupprimerNote={supprimerNoteCourses} onRemplacer={remplacerArticleCourses} onAnnulerRemplacement={annulerRemplacementCourses} onChangerVariante={changerVarianteArticleCourses} onTerminer={demanderTerminerCourses} onPasserEnCaisse={()=>setCaisseCourses(true)} onAnnulerCourses={()=>annulerCoursesVersListe()} syncEchec={syncCoursesEchec}
             onPhotoEtiquette={estFrancois ? (article)=>setEtiquetteArticle(article) : null} articlesPhotographies={articlesPhotographies}
             onRafale={estFrancois ? ()=>setShowRafaleEtiquettes(true) : null}/>}
-          {loaded && tab==="list"      && <ListTab variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
+          {loaded && tab==="list"      && <ListTab achatsParLigne={achatsParLigne} onReprendreAchat={reprendreAchat} variantesHabituelles={variantesHabituelles} onDicter={accesAvance ? ()=>setTab("micro") : null} onOuvrirFavoris={()=>setShowFavorisSheet(true)} liaisonsProposees={liaisonsProposees} onRelier={relierArticle} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={annulerLiaisonAuto}      items={items} onAdd={addItem} onUpdate={updateItem} onToggle={toggleCheck} onRemove={removeItem} setTab={setTab} favorites={favorites} saveFavorites={saveFavorites} onSetMarquePref={setMarquePrefItem} itemsReportes={itemsReportes} onReactiverReporte={reactiverReporte} onSupprimerReporte={supprimerReporte}/>}
           {loaded && tab==="catalog"   && <CatalogTab   liaisonsProposees={liaisonsProposees} onRelier={relierArticle} onSetMarquePref={setMarquePrefItem} focusRecherche={modeCatalogue==="recherche"} items={items} onAdd={addItem} onUpdate={updateItem} onRemove={removeItem} setTab={setTab} onDicter={accesAvance ? ()=>setTab("micro") : null}/>}
           {/* Chantier 160 — des courses en cours : on peut y revenir d'ici. */}
           {loaded && tab==="compare" && sessionCoursesAccessible && sessionCoursesActive && (

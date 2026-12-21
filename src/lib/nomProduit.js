@@ -21,7 +21,7 @@ function formatNombreFR(n) {
 // (quantite_nette, unite_quantite, nombre_unites) — jamais `libelle`.
 // kg < 1 -> grammes ("500 g") ; l < 1 -> centilitres ("33 cl", plus lisible
 // que "330 ml" pour ces quantités) ; sinon l'unité telle quelle.
-function formatQuantiteEtiquette(v) {
+export function formatQuantiteEtiquette(v) {
   const qte = v?.quantite_nette != null ? Number(v.quantite_nette) : null;
   const unite = (v?.unite_quantite || '').toLowerCase().trim();
   if (qte == null || !Number.isFinite(qte) || !unite) return null;
