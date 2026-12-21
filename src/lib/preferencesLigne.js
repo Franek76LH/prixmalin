@@ -66,18 +66,32 @@ export function fichesPourPreciser(texte, trouvees, ficheActuelle = null) {
   return fiches;
 }
 
-// Marques et minimums proposés, d'après les formats des fiches retenues
-// (toutes, ou la seule fiche choisie). Les marques de distributeur ne sont
-// jamais nommées une par une (règle du modèle produit) : elles ne sont pas
-// proposées comme marque préférée. Les marques déjà achetées passent devant.
-export function optionsPreciser(variantes, { produitChoisi = null, marquesAchetees = [] } = {}) {
-  const retenues = (Array.isArray(variantes) ? variantes : []).filter(v => !produitChoisi || v.produit_id === produitChoisi);
+// Marques, variantes et minimums proposés, d'après les formats des fiches
+// retenues. L'ordre est celui de François : la MARQUE d'abord (toutes celles
+// des fiches candidates — vu en vrai le 21/12 : la fiche « Jambon cuit » n'a
+// aucune marque, Herta est rangée sous « Jambon cuit à l'étouffée »), puis la
+// variante (celles qui existent dans la marque choisie), puis la quantité
+// (les formats de la marque et de la variante choisies).
+// Les marques de distributeur ne sont jamais nommées une par une (règle du
+// modèle produit) : elles ne sont pas proposées comme marque préférée. Les
+// marques déjà achetées passent devant.
+export function optionsPreciser(variantes, { produitChoisi = null, marqueChoisie = null, marquesAchetees = [] } = {}) {
+  const toutes = Array.isArray(variantes) ? variantes : [];
   const achetees = new Set(marquesAchetees.map(m => String(m || '').toLowerCase()));
   const marques = new Map();
-  const minimums = new Map();
-  for (const v of retenues) {
+  for (const v of toutes) {
     const m = v.marques;
     if (m?.id && m.nom && m.est_mdd !== true && !marques.has(m.id)) marques.set(m.id, { id: m.id, nom: m.nom, dejaAchetee: achetees.has(m.nom.toLowerCase()) });
+  }
+  // Fiches où la marque choisie existe (null = pas de marque choisie : toutes).
+  const fichesDeLaMarque = marqueChoisie ? new Set(toutes.filter(v => v.marques?.id === marqueChoisie).map(v => v.produit_id)) : null;
+  // Formats pour le minimum : du plus précis au plus large, le premier non vide.
+  const deLaFiche = (v) => !produitChoisi || v.produit_id === produitChoisi;
+  const deLaMarque = (v) => !marqueChoisie || v.marques?.id === marqueChoisie;
+  const retenues = [toutes.filter(v => deLaFiche(v) && deLaMarque(v)), toutes.filter(deLaFiche), toutes.filter(deLaMarque), toutes]
+    .find(liste => liste.some(v => quantiteTotale(v))) || [];
+  const minimums = new Map();
+  for (const v of retenues) {
     const t = quantiteTotale(v);
     if (t) minimums.set(`${t.unite}:${t.quantite}`, { ...t, libelle: libelleMinimum(t.quantite, t.unite) });
   }
@@ -91,6 +105,7 @@ export function optionsPreciser(variantes, { produitChoisi = null, marquesAchete
     : Array.from({ length: MAX_MINIMUMS }, (_, i) => tous[Math.round(i * (tous.length - 1) / (MAX_MINIMUMS - 1))]);
   return {
     marques: [...marques.values()].sort((a, b) => (Number(b.dejaAchetee) - Number(a.dejaAchetee)) || a.nom.localeCompare(b.nom, 'fr')),
+    fichesDeLaMarque,
     minimums: [...new Map(choisis.map(m => [`${m.unite}:${m.quantite}`, m])).values()],
   };
 }

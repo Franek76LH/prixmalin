@@ -5033,9 +5033,14 @@ function PreciserSheet({ item, achats = [], onClose, onEnregistrer }) {
     return () => { annule = true; };
   }, [item.id, item.product, item.produit_id]);
   const options = useMemo(
-    () => optionsPreciser(etat.variantes, { produitChoisi: produit, marquesAchetees: achats.map(a => a.marque) }),
-    [etat.variantes, produit, achats]
+    () => optionsPreciser(etat.variantes, { produitChoisi: produit, marqueChoisie: marque, marquesAchetees: achats.map(a => a.marque) }),
+    [etat.variantes, produit, marque, achats]
   );
+  // La marque d'abord : une fois choisie, on ne montre que les variantes où
+  // elle existe (plus la variante déjà retenue), pour ne pas se perdre.
+  const fichesMontrees = options.fichesDeLaMarque
+    ? etat.fiches.filter(f => options.fichesDeLaMarque.has(f.produit_id) || f.produit_id === produit)
+    : etat.fiches;
   // Une marque ou un minimum qui n'existe plus pour la variante choisie reste
   // affiché (c'est le choix de l'utilisateur), simplement ajouté aux pastilles.
   const marques = marque && !options.marques.some(m => m.id === marque) && item.marque_preferee_id === marque && item.marque_preferee_nom
@@ -5076,10 +5081,10 @@ function PreciserSheet({ item, achats = [], onClose, onEnregistrer }) {
             </div>
             {marques.length === 0 && <div style={{ fontFamily:F, fontSize:12, color:C.gray, marginTop:6 }}>Pas encore de marque connue pour ce produit.</div>}
 
-            <div style={titre}>2. Quelle variante ?</div>
+            <div style={titre}>2. Quelle variante ?{options.fichesDeLaMarque && fichesMontrees.length < etat.fiches.length ? <span style={{ fontWeight:700, fontSize:12, color:C.gray }}> (celles de cette marque)</span> : null}</div>
             <div style={ligne}>
               {!item.produit_id && <button onClick={()=>setProduit(null)} aria-pressed={!produit} style={pastille(!produit)}>Peu importe</button>}
-              {etat.fiches.map(f => (
+              {fichesMontrees.map(f => (
                 <button key={f.produit_id} onClick={()=>setProduit(f.produit_id)} aria-pressed={produit === f.produit_id} style={pastille(produit === f.produit_id)}>{f.produit_nom}</button>
               ))}
             </div>

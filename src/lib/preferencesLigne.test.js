@@ -60,10 +60,19 @@ describe('optionsPreciser', () => {
   it('minimums triés, sans doublon', () => {
     expect(optionsPreciser(variantes).minimums.map(m => m.libelle)).toEqual(['140 g', '170 g', '200 g', '255 g', '1 kg']);
   });
-  it('se restreint à la fiche choisie', () => {
-    const o = optionsPreciser(variantes, { produitChoisi: 'e' });
-    expect(o.marques.map(m => m.nom)).toEqual(['Herta']);
+  it('la marque se choisit AVANT la variante : toutes les marques restent proposées', () => {
+    const o = optionsPreciser(variantes, { produitChoisi: 'a' });
+    expect(o.marques.map(m => m.nom)).toEqual(['Fleury Michon', 'Herta']);
+    expect(o.fichesDeLaMarque).toBeNull();
+  });
+  it('la marque choisie dit dans quelles variantes elle existe', () => {
+    const o = optionsPreciser(variantes, { marqueChoisie: 'm-Herta' });
+    expect([...o.fichesDeLaMarque]).toEqual(['e']);
     expect(o.minimums.map(m => m.libelle)).toEqual(['170 g', '255 g']);
+  });
+  it('minimums de la variante choisie ; repli si la marque n\'y existe pas', () => {
+    expect(optionsPreciser(variantes, { produitChoisi: 'e' }).minimums.map(m => m.libelle)).toEqual(['170 g', '255 g']);
+    expect(optionsPreciser(variantes, { produitChoisi: 'a', marqueChoisie: 'm-Herta' }).minimums.map(m => m.libelle)).toEqual(['140 g', '200 g', '1 kg']);
   });
   it('plafonne le nombre de minimums et garde les extrêmes', () => {
     const beaucoup = Array.from({ length: 20 }, (_, i) => V(i, 'a', 'X', false, 0.1 + i * 0.05));
@@ -73,6 +82,6 @@ describe('optionsPreciser', () => {
     expect(m[m.length - 1].quantite).toBeCloseTo(1.05);
   });
   it('rien à proposer', () => {
-    expect(optionsPreciser(null)).toEqual({ marques: [], minimums: [] });
+    expect(optionsPreciser(null)).toEqual({ marques: [], fichesDeLaMarque: null, minimums: [] });
   });
 });
