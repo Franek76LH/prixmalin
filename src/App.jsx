@@ -5906,6 +5906,10 @@ function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites
         }}
         propositions={liaisonsProposees} onRelier={onRelier} reliesTousSeuls={reliesTousSeuls} onAnnulerLiaison={onAnnulerLiaison}
         achats={achatsParLigne} onReprendre={onReprendreAchat}
+        photoAchat={(achat, item) => (
+          <PhotoProduit varianteId={achat.variante_id} taille="thumb" radius={8}
+            fallback={<div aria-hidden="true" style={{ width:"100%", height:"100%", borderRadius:8, background:"#F5F5F7", display:"flex", alignItems:"center", justifyContent:"center", fontSize:22 }}>{emojiArticleListe({ ...item, product: achat.produit_nom, produit_id: achat.produit_id }, rayonsListe, guessCategory)}</div>} />
+        )}
         encartAAcheter={<CarteMemePrixMeilleureNote items={items} onRemplacer={updateItem} />}
       />
 

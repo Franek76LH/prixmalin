@@ -58,7 +58,7 @@ function ChampBesoins({ onNoter }) {
   );
 }
 
-function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier, reliTouteSeule = false, onAnnulerLiaison = null, achats = null, onReprendre = null }) {
+function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprimer, onMarque, propositions = null, onRelier, reliTouteSeule = false, onAnnulerLiaison = null, achats = null, onReprendre = null, photoAchat = null }) {
   const pref = item.marque_pref === 'mdd' ? 'mdd' : 'nationale';
   const sousTitre = [item.formatDisplay ?? item.format, item.qty > 1 ? `× ${item.qty}` : null].filter(Boolean).join(' · ');
   return (
@@ -102,11 +102,16 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
                 return (
                   <button key={a.variante_id} onClick={() => onReprendre(item, a)} aria-label={`Reprendre ${[a.marque, a.produit_nom, a.format].filter(Boolean).join(' ')}`} style={{
                     textAlign: 'left', border: `1px solid ${T.trait}`, background: '#fff', borderRadius: 12, padding: '8px 10px', cursor: 'pointer', minHeight: 44,
+                    display: 'flex', alignItems: 'center', gap: 10,
                   }}>
-                    <span style={{ display: 'block', fontFamily: T.police, fontWeight: 800, fontSize: 13, color: T.texte, lineHeight: 1.25 }}>
-                      {a.marque ? <span style={{ color: T.bleu }}>{a.marque} · </span> : null}{a.produit_nom}
+                    {/* Chantier 308 — la photo du paquet (on le reconnaît à l'œil), dessin du rayon à défaut. */}
+                    {photoAchat && <span aria-hidden="true" style={{ display: 'block', width: 48, height: 48, flexShrink: 0 }}>{photoAchat(a, item)}</span>}
+                    <span style={{ display: 'block', flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'block', fontFamily: T.police, fontWeight: 800, fontSize: 13, color: T.texte, lineHeight: 1.25 }}>
+                        {a.marque ? <span style={{ color: T.bleu }}>{a.marque} · </span> : null}{a.produit_nom}
+                      </span>
+                      {detail && <span style={{ display: 'block', fontFamily: T.police, fontSize: 12, color: T.texteLeger, marginTop: 2 }}>{detail}{a.nb > 1 ? ` · acheté ${a.nb} fois` : ''}</span>}
                     </span>
-                    {detail && <span style={{ display: 'block', fontFamily: T.police, fontSize: 12, color: T.texteLeger, marginTop: 2 }}>{detail}{a.nb > 1 ? ` · acheté ${a.nb} fois` : ''}</span>}
                   </button>
                 );
               })}
@@ -124,8 +129,10 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
         )}
         {/* Préférence de marque de CETTE ligne (liste_courses.marque_pref) :
             « Grandes marques » écarte les marques de magasin (sauf produit qui
-            n'existe qu'ainsi), « Toutes marques » les inclut. */}
-        {!fait && onMarque && (
+            n'existe qu'ainsi), « Toutes marques » les inclut.
+            Chantier 308 — masqué tant que la ligne n'est qu'un mot (« Jambon ») :
+            le réglage ne sert qu'au comparateur, une fois le produit précisé. */}
+        {!fait && onMarque && item.produit_id && (
           <div role="group" aria-label="Marques à comparer" style={{ display: 'inline-flex', marginTop: 8, marginLeft: vignette ? 84 : 36, borderRadius: 9, background: T.fond, padding: 2 }}>
             {[['nationale', 'Grandes marques'], ['mdd', 'Toutes marques']].map(([val, libelle]) => (
               <button key={val} onClick={() => onMarque(item.id, val)} aria-pressed={pref === val} style={{
@@ -143,7 +150,7 @@ function Ligne({ item, fait, dernier, vignette, onCocher, onModifier, onSupprime
 export default function ListeCourses({
   items = [], itemsReportes = [], nbFavoris = 0, vignette = null,
   onCocher, onModifier, onSupprimer, onMarque, onReactiverReporte, onSupprimerReporte,
-  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null, onNoter = null, achats = {}, onReprendre = null,
+  onAjouter, onFavoris, propositions = {}, onRelier, reliesTousSeuls = {}, onAnnulerLiaison = null, onDicter = null, onRetirerPris = null, onComparer = null, onNoter = null, achats = {}, onReprendre = null, photoAchat = null,
   encartAAcheter = null,
 }) {
   // Chantier 184 — « Retirer les articles pris » en deux appuis (le second
@@ -222,7 +229,7 @@ export default function ListeCourses({
           {aAcheter.map((item, i) => (
             <Ligne key={item.id} item={item} fait={false} dernier={i === aAcheter.length - 1} vignette={vignette}
               onCocher={() => onCocher(item.id)} onModifier={() => onModifier(item)} onSupprimer={() => onSupprimer(item.id)} onMarque={onMarque}
-              propositions={propositions[item.id]} onRelier={onRelier} achats={achats[item.id]} onReprendre={onReprendre}
+              propositions={propositions[item.id]} onRelier={onRelier} achats={achats[item.id]} onReprendre={onReprendre} photoAchat={photoAchat}
               reliTouteSeule={!!reliesTousSeuls[item.id]} onAnnulerLiaison={onAnnulerLiaison ? () => onAnnulerLiaison(item) : null} />
           ))}
         </Section>
