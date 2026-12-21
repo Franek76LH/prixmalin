@@ -72,7 +72,12 @@ describe('optionsPreciser', () => {
   });
   it('minimums de la variante choisie ; repli si la marque n\'y existe pas', () => {
     expect(optionsPreciser(variantes, { produitChoisi: 'e' }).minimums.map(m => m.libelle)).toEqual(['170 g', '255 g']);
-    expect(optionsPreciser(variantes, { produitChoisi: 'a', marqueChoisie: 'm-Herta' }).minimums.map(m => m.libelle)).toEqual(['140 g', '200 g', '1 kg']);
+    // « Jambon cuit » n'existe pas chez Herta : on propose les formats Herta (vu en vrai le 21/12).
+    expect(optionsPreciser(variantes, { produitChoisi: 'a', marqueChoisie: 'm-Herta' }).minimums.map(m => m.libelle)).toEqual(['170 g', '255 g']);
+    // « 1 pièce » n'est jamais proposé comme minimum.
+    const piece = { id: 9, produit_id: 'z', quantite_nette: 1, unite_quantite: 'pièce', nombre_unites: 1, marques: null };
+    expect(optionsPreciser([piece], { produitChoisi: 'z' }).minimums).toEqual([]);
+    expect(optionsPreciser([piece, ...variantes], { produitChoisi: 'z' }).minimums.map(m => m.libelle)).toEqual(['140 g', '170 g', '200 g', '255 g', '1 kg']);
   });
   it('plafonne le nombre de minimums et garde les extrêmes', () => {
     const beaucoup = Array.from({ length: 20 }, (_, i) => V(i, 'a', 'X', false, 0.1 + i * 0.05));

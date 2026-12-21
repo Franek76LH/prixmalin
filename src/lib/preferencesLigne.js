@@ -88,11 +88,14 @@ export function optionsPreciser(variantes, { produitChoisi = null, marqueChoisie
   // Formats pour le minimum : du plus précis au plus large, le premier non vide.
   const deLaFiche = (v) => !produitChoisi || v.produit_id === produitChoisi;
   const deLaMarque = (v) => !marqueChoisie || v.marques?.id === marqueChoisie;
-  const retenues = [toutes.filter(v => deLaFiche(v) && deLaMarque(v)), toutes.filter(deLaFiche), toutes.filter(deLaMarque), toutes]
-    .find(liste => liste.some(v => quantiteTotale(v))) || [];
+  // « 1 pièce » n'apprend rien comme minimum (formats factices sans poids).
+  const utile = (v) => { const t = quantiteTotale(v); return !!t && !(t.unite === 'pièce' && t.quantite <= 1); };
+  // La marque passe avant la fiche : « Jambon cuit » + Herta -> les formats Herta.
+  const retenues = [toutes.filter(v => deLaFiche(v) && deLaMarque(v)), marqueChoisie ? toutes.filter(deLaMarque) : [], toutes.filter(deLaFiche), toutes]
+    .find(liste => liste.some(utile)) || [];
   const minimums = new Map();
   for (const v of retenues) {
-    const t = quantiteTotale(v);
+    const t = utile(v) ? quantiteTotale(v) : null;
     if (t) minimums.set(`${t.unite}:${t.quantite}`, { ...t, libelle: libelleMinimum(t.quantite, t.unite) });
   }
   // Une seule famille d'unité pour le minimum : la plus représentée.
