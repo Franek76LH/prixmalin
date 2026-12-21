@@ -11,7 +11,7 @@ describe('étiquette d\'une ligne de liste avec marque', () => {
     expect(etiquetteMarqueEtFormat({ libelle: 'Original blonde intense 8,6%', marques: { nom: '8.6', est_mdd: false } })).toBe('Original blonde intense 8,6%');
   });
   it('sans libellé : marque et quantité', () => {
-    expect(etiquetteMarqueEtFormat({ quantite_nette: 0.295, unite_quantite: 'kg', marques: { nom: "Lay's", est_mdd: false } })).toBe("Lay's · 0,295 kg");
+    expect(etiquetteMarqueEtFormat({ quantite_nette: 0.295, unite_quantite: 'kg', marques: { nom: "Lay's", est_mdd: false } })).toBe("Lay's · 295 g");
     expect(etiquetteMarqueEtFormat({ marques: { nom: 'Leffe' } })).toBe('Leffe');
   });
   it('jamais le nom d\'une marque de distributeur ; sans marque, comme avant', () => {
