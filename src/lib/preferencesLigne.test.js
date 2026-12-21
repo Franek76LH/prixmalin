@@ -112,7 +112,7 @@ describe('lot B — le comparateur respecte les préférences', () => {
   it('marque préférée présente : son offre la moins chère au kilo, et on signale une autre marque moins chère', () => {
     const o = offreAvecPreferences(magasin, ref, { marque_preferee_nom: 'herta' });
     expect(o.prix_id).toBe(2);
-    expect(o.preference).toMatchObject({ marque: 'herta', marqueTrouvee: true, minimum: null, minimumRespecte: null });
+    expect(o.preference).toMatchObject({ marque: 'herta', marqueTrouvee: true, marqueAVerifier: false, minimum: null, minimumRespecte: null });
     expect(o.preference.autreMoinsChere).toMatchObject({ marque: 'une marque de magasin', libelleUnite: '€/kg' });
     expect(o.preference.autreMoinsChere.unitaire).toBeCloseTo(9);
   });
@@ -147,12 +147,24 @@ describe('lot B — le comparateur respecte les préférences', () => {
     expect(referenceAvecMinimum(null, { quantite_min: 1, unite_min: 'kg' })).toBeNull();
     expect(referenceAvecMinimum(ref, {})).toBe(ref);
   });
+  it('une offre à quantité inventée ne prend jamais la place d\'un prix sûr, même de la marque préférée (Leclerc, 21/12)', () => {
+    const hertaDouteux = P(8, 'Herta', 1, 2.7, { quantite_fiable: false });
+    const foue = P(9, 'Le Foué', 0.24, 4.9);
+    const o = offreAvecPreferences([hertaDouteux, foue], ref, { marque_preferee_nom: 'Herta', quantite_min: 0.17, unite_min: 'kg' });
+    expect(o.prix_id).toBe(9);
+    expect(o.preference).toMatchObject({ marqueTrouvee: false, marqueAVerifier: true, minimumRespecte: true });
+    expect(notesPreference(o)).toEqual(['Herta : prix à vérifier ici — Le Foué, la meilleure autre offre']);
+    // S'il n'y a QUE des prix à vérifier, on les garde (règle du chantier 104).
+    const seul = offreAvecPreferences([hertaDouteux], ref, { marque_preferee_nom: 'Herta' });
+    expect(seul.prix_id).toBe(8);
+    expect(seul.preference).toMatchObject({ marqueTrouvee: true, marqueAVerifier: false });
+  });
   it('magasin vide', () => {
     expect(offreAvecPreferences([], ref, { marque_preferee_nom: 'Herta' })).toBeNull();
   });
   it('phrases pour l\'écran', () => {
     expect(notesPreference(offreAvecPreferences(magasin, ref, { marque_preferee_nom: 'Herta' }))).toEqual(['Herta, ta marque', '💡 une marque de magasin est moins cher : 9,00 €/kg']);
-    expect(notesPreference(offreAvecPreferences([fleury140], ref, { marque_preferee_nom: 'Herta' }))).toEqual(['Pas de Herta ici : Fleury Michon, la meilleure autre offre']);
+    expect(notesPreference(offreAvecPreferences([fleury140], ref, { marque_preferee_nom: 'Herta' }))).toEqual(['Pas de Herta ici — Fleury Michon, la meilleure autre offre']);
     expect(notesPreference(offreAvecPreferences([herta170], ref, { quantite_min: 0.5, unite_min: 'kg' }))).toEqual(["rien d'au moins 500 g ici"]);
     expect(notesPreference(offreRameneeAuFormat(magasin, ref))).toEqual([]);
     expect(notesPreference(null)).toEqual([]);

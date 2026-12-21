@@ -10,7 +10,8 @@
 import { motsUtiles } from './liaisonAutoListe';
 import { formatQuantiteEtiquette } from './nomProduit';
 import { memeMarque } from './marqueDite';
-import { offreRameneeAuFormat, quantiteBase, libelleQuantite } from './offreSansFormat';
+import { offreRameneeAuFormat, quantiteBase, libelleQuantite, plusRecentParFormat } from './offreSansFormat';
+import { offresPrioritaires } from './catalogueCore';
 
 export const MAX_FICHES = 12;
 export const MAX_MINIMUMS = 6;
@@ -138,8 +139,15 @@ export function referenceAvecMinimum(reference, item) {
 //  2. parmi elles, celles de la marque préférée (s'il y en a).
 // Rend { lignes, autres, preference } ; preference = null si la ligne n'a
 // aucune préférence (le comparateur fait alors exactement comme avant).
+// Règle du chantier 104 d'abord : une offre dont la quantité est inventée ne
+// concourt jamais contre une offre sûre — même si elle est de la marque
+// préférée (vu en vrai le 21/12 : un Herta « prix à vérifier » chez Leclerc
+// prenait la place d'un prix sûr). Les préférences trient donc les offres
+// SÛRES ; `marqueAVerifier` dit que la marque préférée n'existe ici qu'avec un
+// prix à vérifier.
 export function appliquerPreferences(lignesMagasin, item) {
-  const lignes = Array.isArray(lignesMagasin) ? lignesMagasin : [];
+  const recentes = plusRecentParFormat(Array.isArray(lignesMagasin) ? lignesMagasin : []);
+  const lignes = offresPrioritaires(recentes);
   const min = nombre(item?.quantite_min);
   const aMin = min != null && min > 0 && !!item?.unite_min;
   const marque = item?.marque_preferee_nom || null;
@@ -161,7 +169,9 @@ export function appliquerPreferences(lignesMagasin, item) {
     marqueTrouvee = deLaMarque.length > 0;
     if (marqueTrouvee) { autres = retenues.filter(p => !deLaMarque.includes(p)); retenues = deLaMarque; }
   }
-  return { lignes: retenues, autres, preference: { marque, marqueTrouvee, minimum: aMin ? libelleMinimum(min, item.unite_min) : null, minimumRespecte } };
+  const marqueAVerifier = !!marque && marqueTrouvee === false && lignes.length < recentes.length
+    && recentes.some(p => !lignes.includes(p) && memeMarque(p?.nom_marque, marque));
+  return { lignes: retenues, autres, preference: { marque, marqueTrouvee, marqueAVerifier, minimum: aMin ? libelleMinimum(min, item.unite_min) : null, minimumRespecte } };
 }
 
 // L'offre retenue dans un magasin pour une ligne « tous formats », préférences
@@ -196,7 +206,7 @@ export function notesPreference(offre) {
   const marqueOffre = offre.est_mdd === true ? 'marque de magasin' : (offre.nom_marque || null);
   const notes = [];
   if (pr.marque && pr.marqueTrouvee === true) notes.push(`${pr.marque}, ta marque`);
-  if (pr.marque && pr.marqueTrouvee === false) notes.push(`Pas de ${pr.marque} ici : ${marqueOffre ? `${marqueOffre}, ` : ''}la meilleure autre offre`);
+  if (pr.marque && pr.marqueTrouvee === false) notes.push(`${pr.marqueAVerifier ? `${pr.marque} : prix à vérifier ici` : `Pas de ${pr.marque} ici`} — ${marqueOffre ? `${marqueOffre}, ` : ''}la meilleure autre offre`);
   if (pr.minimum && pr.minimumRespecte === false) notes.push(`rien d'au moins ${pr.minimum} ici`);
   if (pr.autreMoinsChere) notes.push(`💡 ${pr.autreMoinsChere.marque} est moins cher : ${euros(pr.autreMoinsChere.unitaire)} ${pr.autreMoinsChere.libelleUnite}`);
   return notes;
