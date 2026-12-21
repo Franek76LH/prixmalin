@@ -8,7 +8,7 @@
 //   - dans les rayons, un produit qui répond à un besoin déjà noté le PRÉCISE
 //     (même ligne, même quantité) au lieu d'en créer une deuxième.
 // Ce module ne fait que décider ; les écritures restent celles de Ma liste.
-import { motsUtiles } from './liaisonAutoListe';
+import { motsUtiles, proposerLiaison, LIAISON_RELIE, MAX_SUGGESTIONS } from './liaisonAutoListe';
 
 export const MAX_BESOINS = 30;
 const LONGUEUR_MAX = 60;
@@ -56,4 +56,26 @@ export function besoinPourProduit(items, produit, propositionsParLigne = {}) {
     if (mots.length > 0 && mots.every(m => motsProduit.has(m))) parNom = item;
   }
   return parNom;
+}
+
+// Chantier 306 — propositions pour un besoin noté dans « Ma liste ».
+// Décision de François du 21/12 : un choix passé du carnet personnel (« jambon »
+// = « Jambon cuit -25 % de sel ») ne relie plus la ligne toute seule ; il arrive
+// en PREMIÈRE proposition (« · comme d'habitude »), suivi des autres fiches. On
+// note d'abord, on précise ensuite — un appui pour reprendre son habitude, zéro
+// pour laisser le besoin ouvert. Seul le nom exact d'une fiche relie encore seul.
+// Rend { propositions: [...], exacte: bool }.
+export async function propositionsPourBesoin(texte, chercher, { achats = {}, memoire = {} } = {}) {
+  const decision = await proposerLiaison(texte, chercher, { achats, memoire });
+  if (!decision.produit?.memorise) {
+    return { propositions: decision.produit ? [decision.produit] : decision.suggestions, exacte: decision.issue === LIAISON_RELIE };
+  }
+  const habitude = decision.produit;
+  const sansCarnet = await proposerLiaison(texte, chercher, { achats, memoire: {} });
+  const autres = (sansCarnet.produit ? [sansCarnet.produit] : sansCarnet.suggestions).filter(p => p.produit_id !== habitude.produit_id);
+  return {
+    propositions: [habitude, ...autres].slice(0, MAX_SUGGESTIONS),
+    // L'habitude EST la fiche qui porte exactement ce nom : rien à trancher.
+    exacte: sansCarnet.issue === LIAISON_RELIE && sansCarnet.produit?.produit_id === habitude.produit_id,
+  };
 }

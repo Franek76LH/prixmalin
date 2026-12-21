@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { decouperBesoins, besoinPourProduit, MAX_BESOINS } from './besoinsListe';
+import { decouperBesoins, besoinPourProduit, propositionsPourBesoin, MAX_BESOINS } from './besoinsListe';
 
 describe('decouperBesoins', () => {
   it('découpe sur virgules, points-virgules et retours à la ligne', () => {
@@ -54,5 +54,37 @@ describe('besoinPourProduit', () => {
   it('sans produit du catalogue, rien', () => {
     expect(besoinPourProduit([jambon], { produit_id: null, product: 'Jambon' })).toBeNull();
     expect(besoinPourProduit(null, { produit_id: 'p', product: 'Jambon' })).toBeNull();
+  });
+});
+
+describe('propositionsPourBesoin', () => {
+  const fiches = [
+    { produit_id: 'p-jc', nom_reference: 'Jambon cuit' },
+    { produit_id: 'p-jcru', nom_reference: 'Jambon cru' },
+    { produit_id: 'p-sel', nom_reference: 'Jambon cuit -25 % de sel sans nitrite' },
+  ];
+  const chercher = async () => fiches;
+
+  it("l'habitude du carnet arrive en premier, sans relier seule", async () => {
+    const memoire = { jambon: { produit_id: 'p-sel', produit_nom: 'Jambon cuit -25 % de sel sans nitrite' } };
+    const r = await propositionsPourBesoin('Jambon', chercher, { memoire });
+    expect(r.exacte).toBe(false);
+    expect(r.propositions[0]).toMatchObject({ produit_id: 'p-sel', memorise: true });
+    expect(r.propositions.length).toBeGreaterThan(1);
+    expect(r.propositions.length).toBeLessThanOrEqual(3);
+    expect(r.propositions.filter(p => p.produit_id === 'p-sel')).toHaveLength(1);
+  });
+  it('sans carnet : comme avant (propositions, pas de liaison seule)', async () => {
+    const r = await propositionsPourBesoin('Jambon', chercher, {});
+    expect(r.exacte).toBe(false);
+    expect(r.propositions.some(p => p.memorise)).toBe(false);
+  });
+  it("le nom exact d'une seule fiche relie encore seul, carnet ou pas", async () => {
+    const seul = async () => [{ produit_id: 'p-sop', nom_reference: 'Sopalin' }];
+    expect((await propositionsPourBesoin('sopalin', seul, {})).exacte).toBe(true);
+    const memoire = { sopalin: { produit_id: 'p-sop', produit_nom: 'Sopalin' } };
+    const r = await propositionsPourBesoin('sopalin', seul, { memoire });
+    expect(r.exacte).toBe(true);
+    expect(r.propositions).toHaveLength(1);
   });
 });

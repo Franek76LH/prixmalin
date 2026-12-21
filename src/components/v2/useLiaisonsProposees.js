@@ -8,7 +8,8 @@
 // ressemblent. Il ne modifie RIEN lui-même ; depuis le chantier 231, « Ma liste »
 // relie toute seule une proposition marquée `exacte` (voir lib/liaisonAutoTapee).
 import { useEffect, useRef, useState } from 'react';
-import { proposerLiaison, motsUtiles, LIAISON_RELIE } from '../../lib/liaisonAutoListe';
+import { motsUtiles } from '../../lib/liaisonAutoListe';
+import { propositionsPourBesoin } from '../../lib/besoinsListe';
 
 // Produits de la liste qui ne sont reliés à aucune fiche.
 export function produitsNonRelies(items) {
@@ -38,11 +39,11 @@ export function useLiaisonsProposees(items, chercher, achats = {}, memoire = {})
     }
     aChercher.forEach(async (texte, cle) => {
       demandes.current.add(cle);
-      const decision = await proposerLiaison(texte, chercher, { achats, memoire });
-      const propositions = decision.produit ? [decision.produit] : decision.suggestions;
+      // Chantier 306 — le carnet personnel propose (en premier), il ne relie plus seul.
+      const { propositions, exacte } = await propositionsPourBesoin(texte, chercher, { achats, memoire });
       if (monte.current) setParTexte(prev => ({ ...prev, [cle]: propositions.map(p => ({ produit_id: p.produit_id, produit_nom: p.produit_nom, dejaAchete: !!p.dejaAchete, memorise: !!p.memorise,
         // Chantier 231 — nom exact d'une seule fiche : « Ma liste » la relie toute seule.
-        exacte: decision.issue === LIAISON_RELIE })) }));
+        exacte })) }));
     });
   // (le carnet n'est pas une dépendance : un choix fait à l'instant ne doit pas relancer les recherches)
   // eslint-disable-next-line react-hooks/exhaustive-deps
