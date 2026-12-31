@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resumerAchats, achatsPourBesoin, libelleDernierAchat } from './achatsDetail';
+import { resumerAchats, achatsPourBesoin, libelleDernierAchat, estFormatAuKilo } from './achatsDetail';
 
 const variantes = [
   { id: 'v-et', produit_id: 'p-et', quantite_nette: 0.255, unite_quantite: 'kg', nombre_unites: 1, marques: { nom: 'Herta', est_mdd: false }, produits: { nom_reference: "Jambon cuit à l'étouffée" } },
@@ -62,5 +62,26 @@ describe('libelleDernierAchat', () => {
     expect(libelleDernierAchat({ magasin: 'UTILE', date: '2026-11-20', prix: 2.77 })).toBe('UTILE · 20/11 · 2,77 €');
     expect(libelleDernierAchat({ magasin: null, date: null, prix: null })).toBe('');
     expect(libelleDernierAchat({ magasin: 'Leclerc', date: '2026-12-18T10:00:00Z', prix: 0 })).toBe('Leclerc · 18/12');
+  });
+});
+
+describe('chantier 315 — produit pesé : « au poids », pas « 1 kg »', () => {
+  const langoustine = { id: 'v1', produit_id: 'p1', marque_id: null, quantite_nette: 1, unite_quantite: 'kg', nombre_unites: 1, marques: null, produits: { nom_reference: 'Langoustine cuite' } };
+  const nutella = { id: 'v2', produit_id: 'p2', marque_id: 'm', quantite_nette: 1, unite_quantite: 'kg', nombre_unites: 1, marques: { nom: 'Nutella' }, produits: { nom_reference: 'Pâte à tartiner' } };
+  it('1 kg sans marque = prix au kilo ; 1 kg avec marque = vrai paquet', () => {
+    expect(estFormatAuKilo(langoustine)).toBe(true);
+    expect(estFormatAuKilo(nutella)).toBe(false);
+    expect(estFormatAuKilo({ ...langoustine, quantite_nette: 0.5 })).toBe(false);
+    expect(estFormatAuKilo(null)).toBe(false);
+  });
+  it('les langoustines de François : « au poids … 4,39 € payés »', () => {
+    const [a] = resumerAchats([{ variante_produit_id: 'v1', quantite: 1, montant_net: 4.39, prix_unitaire: 4.39, tickets: { date_ticket: '2026-12-31', magasins: { nom: 'Carrefour' } } }], [langoustine]);
+    expect(a.format).toBe('au poids');
+    expect(libelleDernierAchat(a)).toBe('Carrefour · 31/12 · 4,39 € payés');
+  });
+  it('un vrai paquet d\'un kilo ne change pas', () => {
+    const [a] = resumerAchats([{ variante_produit_id: 'v2', quantite: 1, montant_net: 7.49, prix_unitaire: 7.49, tickets: { date_ticket: '2026-12-31', magasins: { nom: 'Carrefour' } } }], [nutella]);
+    expect(a.format).not.toBe('au poids');
+    expect(libelleDernierAchat(a)).toBe('Carrefour · 31/12 · 7,49 €');
   });
 });

@@ -17,6 +17,17 @@ function nombre(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+// Chantier 315 (31/12/2026) — constat François : « Langoustine cuite · 1 kg ·
+// 4,39 € » alors que 4,39 € est le prix payé pour 276 g. Un format « 1 kg »
+// sans marque est la convention des produits PESÉS (le prix rangé dessus est
+// un prix au kilo) : ce n'est pas un paquet d'un kilo. On l'affiche donc
+// « au poids », et le montant comme ce qui a été payé ce jour-là.
+export function estFormatAuKilo(v) {
+  return !!v && !v.marque_id && !v.marques?.nom
+    && Number(v.quantite_nette) === 1 && String(v.unite_quantite || '').toLowerCase() === 'kg'
+    && Number(v.nombre_unites ?? 1) === 1;
+}
+
 // lignes : lignes de ticket ({ produit_id, variante_produit_id, prix_unitaire,
 // montant_net, quantite, tickets: { date_ticket, magasins: { nom } } }) ;
 // variantes : fiches de format ({ id, produit_id, quantite_nette, …,
@@ -32,7 +43,9 @@ export function resumerAchats(lignes, variantes) {
     const date = l.tickets?.date_ticket || null;
     const qte = nombre(l.quantite);
     const net = nombre(l.montant_net);
-    const prix = nombre(l.prix_unitaire) ?? (net != null && qte ? net / qte : null);
+    const auPoids = estFormatAuKilo(v);
+    // Produit pesé : ce qui a été payé pour la barquette (la « quantité » du ticket n'y change rien).
+    const prix = auPoids ? (net ?? nombre(l.prix_unitaire)) : (nombre(l.prix_unitaire) ?? (net != null && qte ? net / qte : null));
     const deja = achats.get(v.id);
     if (deja) {
       deja.nb += 1;
@@ -43,7 +56,7 @@ export function resumerAchats(lignes, variantes) {
     achats.set(v.id, {
       variante_id: v.id, produit_id: v.produit_id, produit_nom: nom,
       marque: v.marques?.nom || null, est_mdd: v.marques?.est_mdd === true,
-      format: formatQuantiteEtiquette(v) || null, variante: v,
+      format: auPoids ? 'au poids' : (formatQuantiteEtiquette(v) || null), auPoids, variante: v,
       date, magasin: l.tickets?.magasins?.nom || null, prix, nb: 1,
     });
   }
@@ -74,6 +87,6 @@ export function libelleDernierAchat(achat) {
   return [
     achat?.magasin || null,
     d ? `${d[3]}/${d[2]}` : null,
-    prix != null && prix > 0 ? `${prix.toFixed(2).replace('.', ',')} €` : null,
+    prix != null && prix > 0 ? `${prix.toFixed(2).replace('.', ',')} €${achat?.auPoids ? ' payés' : ''}` : null,
   ].filter(Boolean).join(' · ');
 }
