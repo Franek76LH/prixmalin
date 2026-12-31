@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nettoyerAdresseMagasin } from './adresseMagasin';
+import { nettoyerAdresseMagasin, adressePourAffichage, surLesProduitsCommuns } from './adresseMagasin';
 import { magasinConnuPourTicket, similariteTrigramme } from './nouveauMagasinTicket';
 
 describe('nettoyerAdresseMagasin — cas réels du ticket Utile (9h58)', () => {
@@ -60,5 +60,21 @@ describe('le ticket Utile retrouve le magasin existant', () => {
   it('côté base : la ressemblance brute (règle de la fonction de création) atteint le rattachement automatique (≥ 0,85) avec la fiche complète', () => {
     expect(similariteTrigramme(nettoyerAdresseMagasin(lue), fiches[0].adresse)).toBeGreaterThanOrEqual(0.85);
     expect(similariteTrigramme(lue, fiches[0].adresse)).toBeLessThan(0.70);
+  });
+});
+
+describe('chantier 318 — adresse et phrase du comparateur', () => {
+  it('l\'Intermarché d\'Aix : plus de société, plus de ville en double', () => {
+    expect(adressePourAffichage('SAS GALFODIS, Quartier Saint Jérôme, Avenue des Infirm, 13100 AIX EN PROVENCE', '13100', 'Aix-en-Provence'))
+      .toBe('Avenue des Infirm, 13100 AIX EN PROVENCE');
+  });
+  it('adresse sans code postal : on ajoute celui de la fiche', () => {
+    expect(adressePourAffichage('68 bd du Roy René', '13100', 'Aix-en-Provence')).toBe('68 bd du Roy René, 13100 Aix-en-Provence');
+    expect(adressePourAffichage('68 bd du Roy René', null, null)).toBe('68 bd du Roy René');
+    expect(adressePourAffichage('', '13100', 'Aix-en-Provence')).toBe('13100 Aix-en-Provence');
+  });
+  it('un seul produit commun : au singulier', () => {
+    expect(surLesProduitsCommuns(1)).toBe('sur le seul produit que les deux vendent');
+    expect(surLesProduitsCommuns(3)).toBe('sur les 3 produits que les deux vendent');
   });
 });

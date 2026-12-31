@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, Component, Fragment } from "react";
 import { imageFileToJpegBase64, scanMultipleTicketsWithClaude, filtrerProduitsExploitables, scanTicketRobuste, MESSAGES_SCAN, badgeProduit, redresserPhoto } from "./scanTicket";
 import { motifsDoute } from "./lib/lectureDouteuse";
-import { nettoyerAdresseMagasin } from "./lib/adresseMagasin";
+import { nettoyerAdresseMagasin, adressePourAffichage, surLesProduitsCommuns } from "./lib/adresseMagasin";
 import { STORES, STALE_DAYS, JOURS_MOYENNE } from "./constants";
 import { supabase } from "./lib/supabase";
 // Chantier 115 — enseignes lues dans la table (liste en dur en secours) et
@@ -7265,7 +7265,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
     : estMoinsCherAffiche ? `LE MOINS CHER · COMPARÉ SUR ${classementMagasins.nbCommuns} PRODUIT${classementMagasins.nbCommuns > 1 ? 'S' : ''}`
     : `${bestAffiche.id === classementMagasins.plusCompletId && rankedAffiche.length > 1 ? 'LE PLUS COMPLET' : (bestAffiche.found * 2 < items.length ? 'PEU DE PRIX' : 'TON CHOIX')} · ${bestAffiche.found} PRODUIT${bestAffiche.found > 1 ? 'S' : ''} SUR ${items.length}`;
   const avertissementAffiche = (!estMoinsCherAffiche && nomMoinsCher && ligneClassementAffiche?.ecartCommuns > 0.005)
-    ? `${nomMoinsCher} est ${ligneClassementAffiche.ecartCommuns.toFixed(2).replace('.', ',')} € moins cher sur les ${classementMagasins.nbCommuns} produits que les deux vendent.`
+    ? `${nomMoinsCher} est ${ligneClassementAffiche.ecartCommuns.toFixed(2).replace('.', ',')} € moins cher ${surLesProduitsCommuns(classementMagasins.nbCommuns)}.`
     : null;
   const nbAutresMagasins = Math.max(0, classementMagasins.magasins.filter(m => m.id !== bestAffiche?.id).length);
 
@@ -7273,7 +7273,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
   // Mêmes règles d'affichage qu'avant : total de ligne = prix × quantité ; une
   // offre à quantité inventée affiche « Prix à vérifier » à la place du €/kg.
   const adresseGagnant = bestStoreEntryAffiche?.store_address
-    ? `${bestStoreEntryAffiche.store_address}${bestStoreEntryAffiche.code_postal ? `, ${bestStoreEntryAffiche.code_postal}${bestStoreEntryAffiche.ville ? ' ' + bestStoreEntryAffiche.ville : ''}` : ''}`
+    ? adressePourAffichage(bestStoreEntryAffiche.store_address, bestStoreEntryAffiche.code_postal, bestStoreEntryAffiche.ville)
     : null;
   const nomArticle = (item) => `${item.brand ? `${item.brand} · ` : ''}${item.product}`;
   const lignesGagnant = bestAffiche ? analysisAffichee.map(({ item, byStore }) => {
@@ -7582,7 +7582,7 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
           lignes={lignesGagnant} alternatives={alternativesGagnant}
           prixAnciens={phrasePrixAnciens(lignesGagnant.filter(l => l.ancien).length)}
           economie={verdict.economie > 0.05 && verdict.reference
-            ? `${verdict.economie.toFixed(2).replace('.', ',')} € de moins que chez ${verdict.reference.name}, sur les ${verdict.nbCommuns} produit${verdict.nbCommuns>1?"s":""} que les deux vendent`
+            ? `${verdict.economie.toFixed(2).replace('.', ',')} € de moins que chez ${verdict.reference.name}, ${surLesProduitsCommuns(verdict.nbCommuns)}`
             : null}
           dernierReleve={lastVerified ? `Dernier prix relevé ${lastVerified.dateLabel} par ${lastVerified.pseudo}` : null}
           lienItineraire={mapsUrlAffiche} onValider={validerMagasinGagnant}

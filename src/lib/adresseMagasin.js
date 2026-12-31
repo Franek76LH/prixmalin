@@ -91,3 +91,23 @@ export function coeurDeRue(adresse) {
     return '';
   }
 }
+
+// Chantier 318 (31/12/2026) — constat François au comparateur : « SAS GALFODIS,
+// Quartier Saint Jérôme, Avenue des Infirm, 13100 AIX EN PROVENCE, 13100
+// Aix-en-Provence ». L'adresse gardée en base est brute (société, ville déjà
+// dedans) et l'écran recollait le code postal et la ville derrière.
+// Pour l'AFFICHAGE seulement : adresse nettoyée ; le code postal et la ville
+// ne sont ajoutés que si l'adresse n'a pas déjà un code postal.
+export function adressePourAffichage(adresse, codePostal = null, ville = null) {
+  const propre = nettoyerAdresseMagasin(adresse);
+  const cpVille = [codePostal, ville].map(x => String(x ?? '').trim()).filter(Boolean).join(' ');
+  if (!propre) return cpVille;
+  if (/\b\d{5}\b/.test(propre) || !codePostal) return propre;
+  return `${propre}, ${cpVille}`;
+}
+
+// « sur le seul produit que les deux vendent » / « sur les 3 produits que les deux vendent ».
+export function surLesProduitsCommuns(nb) {
+  const n = Number(nb) || 0;
+  return n <= 1 ? 'sur le seul produit que les deux vendent' : `sur les ${n} produits que les deux vendent`;
+}
