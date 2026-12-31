@@ -113,7 +113,7 @@ import { useLiaisonsProposees } from "./components/v2/useLiaisonsProposees";
 import { liaisonsAutomatiques, lireRefus, ajouterRefus } from "./lib/liaisonAutoTapee";
 import { decouperBesoins, besoinPourProduit } from "./lib/besoinsListe";
 import CarteAchat from "./components/v2/CarteAchat";
-import { resumerAchats, achatsPourBesoin } from "./lib/achatsDetail";
+import { resumerAchats, achatsPourBesoin, lignesPesees } from "./lib/achatsDetail";
 import { fichesPourPreciser, optionsPreciser, libelleMinimum, offreAvecPreferences, notesPreference } from "./lib/preferencesLigne";
 import { motsUtiles as motsUtilesListe } from "./lib/liaisonAutoListe";
 // Chantier 110 — correction d'association : remise à zéro entre deux lignes,
@@ -12616,7 +12616,7 @@ export default function App() {
     (async () => {
       try {
         const { data: lignes, error } = await supabase.from('lignes_ticket')
-          .select('produit_id, variante_produit_id, prix_unitaire, montant_net, quantite, tickets!inner(date_ticket, magasins(nom))')
+          .select('id, produit_id, variante_produit_id, prix_unitaire, montant_net, quantite, tickets!inner(date_ticket, magasins(nom))')
           .not('variante_produit_id', 'is', null).order('cree_le', { ascending: false }).limit(2000);
         if (error || !Array.isArray(lignes) || lignes.length === 0) return;
         const ids = [...new Set(lignes.map(l => l.variante_produit_id))].slice(0, 400);
@@ -12624,6 +12624,14 @@ export default function App() {
           .select('id, produit_id, quantite_nette, unite_quantite, nombre_unites, produits(nom_reference), marques(nom, est_mdd)').in('id', ids);
         if (errV || annule) return;
         setAchatsDetail(resumerAchats(lignes, variantes));
+        // Chantier 316 — produits pesés : le poids acheté, lu sur le prix de la
+        // ligne (étiquette de la balance). Lecture en plus, jamais bloquante.
+        const pesees = lignesPesees(lignes, variantes).slice(0, 200);
+        if (pesees.length === 0) return;
+        const { data: px, error: errP } = await supabase.from('prix').select('ligne_ticket_id, quantite_reference').in('ligne_ticket_id', pesees).eq('archive', false);
+        if (errP || annule || !Array.isArray(px)) return;
+        const poids = new Map(px.filter(x => x.quantite_reference != null).map(x => [x.ligne_ticket_id, x.quantite_reference]));
+        if (poids.size > 0) setAchatsDetail(resumerAchats(lignes, variantes, poids));
       } catch { /* silencieux : pas de détail, les propositions restent */ }
     })();
     return () => { annule = true; };
@@ -12706,7 +12714,7 @@ export default function App() {
   // fiche est retenu dans le carnet (« ton dernier choix » la prochaine fois).
   const reprendreAchat = async (item, achat) => {
     retenirChoix(item.product, { produit_id: achat.produit_id, produit_nom: achat.produit_nom });
-    const ok = await updateItem({ id: item.id, product: achat.produit_nom, brand: achat.marque || '', format: '', formatDisplay: [achat.marque, achat.format].filter(Boolean).join(' · '),
+    const ok = await updateItem({ id: item.id, product: achat.produit_nom, brand: achat.marque || '', format: '', formatDisplay: [achat.marque, achat.auPoids ? 'au poids' : achat.format].filter(Boolean).join(' · '),
       qty: item.qty, produit_id: achat.produit_id, variante_produit_id: achat.variante_id });
     if (ok === true && achat.est_mdd && item.marque_pref !== 'mdd') setMarquePrefItem(item.id, 'mdd');
     return ok;

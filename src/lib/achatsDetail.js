@@ -28,12 +28,28 @@ export function estFormatAuKilo(v) {
     && Number(v.nombre_unites ?? 1) === 1;
 }
 
+// Chantier 316 — le poids acheté, quand l'étiquette de la balance l'a donné.
+// « 276 g », « 1,25 kg » ; null si le poids est inconnu ou impossible.
+export function libellePoids(kg) {
+  const n = nombre(kg);
+  if (n == null || n <= 0 || n > 30) return null;
+  if (n < 1) return `${Math.round(n * 1000)} g`;
+  return `${String(Number(n.toFixed(2))).replace('.', ',')} kg`;
+}
+
+// Les lignes de ticket d'un produit pesé (celles dont on ira lire le poids).
+export function lignesPesees(lignes, variantes) {
+  const pesees = new Set((Array.isArray(variantes) ? variantes : []).filter(estFormatAuKilo).map(v => v.id));
+  return (Array.isArray(lignes) ? lignes : []).filter(l => l?.id && pesees.has(l.variante_produit_id)).map(l => l.id);
+}
+
 // lignes : lignes de ticket ({ produit_id, variante_produit_id, prix_unitaire,
 // montant_net, quantite, tickets: { date_ticket, magasins: { nom } } }) ;
 // variantes : fiches de format ({ id, produit_id, quantite_nette, …,
 // marques: { nom, est_mdd }, produits: { nom_reference } }).
 // Rend un achat par format, le plus récent d'abord, avec le nombre de fois.
-export function resumerAchats(lignes, variantes) {
+// poids : Map id de ligne → poids en kg (facultatif ; sans lui : « au poids »).
+export function resumerAchats(lignes, variantes, poids = null) {
   const parId = new Map((Array.isArray(variantes) ? variantes : []).map(v => [v.id, v]));
   const achats = new Map();
   for (const l of Array.isArray(lignes) ? lignes : []) {
@@ -46,17 +62,18 @@ export function resumerAchats(lignes, variantes) {
     const auPoids = estFormatAuKilo(v);
     // Produit pesé : ce qui a été payé pour la barquette (la « quantité » du ticket n'y change rien).
     const prix = auPoids ? (net ?? nombre(l.prix_unitaire)) : (nombre(l.prix_unitaire) ?? (net != null && qte ? net / qte : null));
+    const format = auPoids ? (libellePoids(poids?.get?.(l.id)) || 'au poids') : (formatQuantiteEtiquette(v) || null);
     const deja = achats.get(v.id);
     if (deja) {
       deja.nb += 1;
       if (!date || (deja.date && date <= deja.date)) continue;
-      Object.assign(deja, { date, magasin: l.tickets?.magasins?.nom || null, prix });
+      Object.assign(deja, { date, magasin: l.tickets?.magasins?.nom || null, prix }, auPoids ? { format } : {});
       continue;
     }
     achats.set(v.id, {
       variante_id: v.id, produit_id: v.produit_id, produit_nom: nom,
       marque: v.marques?.nom || null, est_mdd: v.marques?.est_mdd === true,
-      format: auPoids ? 'au poids' : (formatQuantiteEtiquette(v) || null), auPoids, variante: v,
+      format, auPoids, variante: v,
       date, magasin: l.tickets?.magasins?.nom || null, prix, nb: 1,
     });
   }
