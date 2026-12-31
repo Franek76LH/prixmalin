@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   completerLecture, verifierEtiquette, depuisPrixKgTape, prixLigneTicket, lireNombre,
-  euros, kilos, messageErreurBase, proposerProduits,
+  euros, kilos, messageErreurBase, proposerProduits, nomNouveauProduit, rayonsParCategorie,
 } from '../lib/etiquettePoids';
 import { titreLigneInconnue } from '../lib/scanDepuisHistorique';
 
@@ -58,6 +58,23 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
   const [enCours, setEnCours] = useState(false);
   const [resultat, setResultat] = useState(null);
   const refFichier = useRef(null);
+  // Chantier 313 — produit absent du catalogue : { nom, rayon: { id, nom } | null, cherche }.
+  const [nouveau, setNouveau] = useState(null);
+  const [rayons, setRayons] = useState(null);
+  const peutCreer = typeof deps?.enregistrerNouveau === 'function';
+  const nomACreer = peutCreer ? nomNouveauProduit(terme) : null;
+
+  function commencerCreation() {
+    const nom = nomACreer;
+    if (!nom) return;
+    setNouveau({ nom, rayon: null, cherche: true });
+    setResultats(null);
+    setMessage(null);
+    if (!rayons) Promise.resolve(deps.chargerRayons?.()).then(r => setRayons(r || [])).catch(() => setRayons([]));
+    Promise.resolve(deps.proposerRayon?.({ nom, libelleTicket: ligne?.libelle_ticket }))
+      .catch(() => null)
+      .then(rayon => setNouveau(n => (n && n.nom === nom ? { ...n, cherche: false, rayon: n.rayon || rayon || null } : n)));
+  }
   const prixTicket = prixLigneTicket(ligne);
   const titre = produitInitial?.nom || titreLigneInconnue(ligne);
 
@@ -65,22 +82,22 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
   // pour ne pas laisser une case vide sans explication.
   const [propositions, setPropositions] = useState(null);
   useEffect(() => {
-    if (produit || etape !== 'verif' || typeof deps?.chercherProduits !== 'function') return undefined;
+    if (produit || nouveau || etape !== 'verif' || typeof deps?.chercherProduits !== 'function') return undefined;
     let vivant = true;
     const lu = libelleLu === 'imprimé sur ton ticket' ? null : libelleLu;
     proposerProduits(deps.chercherProduits, ligne?.libelle_ticket, lu).then(r => { if (vivant) setPropositions(r); });
     return () => { vivant = false; };
-  }, [etape, libelleLu, produit, deps, ligne]);
+  }, [etape, libelleLu, produit, nouveau, deps, ligne]);
 
   // Recherche de produit (ligne sans produit, ou « Changer »).
   useEffect(() => {
-    if (produit || terme.trim().length < 2 || typeof deps?.chercherProduits !== 'function') { setResultats(null); return undefined; }
+    if (produit || nouveau || terme.trim().length < 2 || typeof deps?.chercherProduits !== 'function') { setResultats(null); return undefined; }
     let vivant = true;
     const t = setTimeout(() => {
       Promise.resolve(deps.chercherProduits(terme.trim())).then(r => { if (vivant) setResultats(r || []); }).catch(() => { if (vivant) setResultats([]); });
     }, 300);
     return () => { vivant = false; clearTimeout(t); };
-  }, [terme, produit, deps]);
+  }, [terme, produit, nouveau, deps]);
 
   const valeurs = mode === 'main'
     ? depuisPrixKgTape(prixKg, ligne)
@@ -112,13 +129,15 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
   }
 
   async function enregistrer() {
-    if (!verdict.ok || !produit?.id || enCours) return;
+    if (!verdict.ok || enCours || !(produit?.id || nouveau?.rayon?.id)) return;
     setEnCours(true);
     setMessage(null);
     try {
-      const rep = await deps.enregistrer({ ligneId: ligne.id, produitId: produit.id, poidsKg: valeurs.poids_kg, prixKg: valeurs.prix_kg });
+      const rep = produit?.id
+        ? await deps.enregistrer({ ligneId: ligne.id, produitId: produit.id, poidsKg: valeurs.poids_kg, prixKg: valeurs.prix_kg })
+        : await deps.enregistrerNouveau({ ligneId: ligne.id, nom: nouveau.nom, rayonId: nouveau.rayon.id, poidsKg: valeurs.poids_kg, prixKg: valeurs.prix_kg });
       if (rep?.succes !== true) { setMessage(messageErreurBase(rep)); return; }
-      setResultat({ ...rep, nom: produit.nom });
+      setResultat({ ...rep, nom: produit?.nom || rep.nom || nouveau?.nom });
       setEtape('succes');
     } catch {
       setMessage('Enregistrement impossible pour le moment, réessaie.');
@@ -169,8 +188,30 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
       <>
         {/* Produit */}
         <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 12, padding: '10px 12px', marginBottom: 12 }}>
-          <div style={{ fontFamily: F, fontSize: 12, fontWeight: 800, color: produit ? GRIS : ORANGE }}>{produit ? 'Produit' : '👉 C\'est quel produit ? Choisis-le pour enregistrer'}</div>
-          {produit ? (
+          <div style={{ fontFamily: F, fontSize: 12, fontWeight: 800, color: produit || nouveau ? GRIS : ORANGE }}>{produit ? 'Produit' : nouveau ? 'Nouveau produit' : '👉 C\'est quel produit ? Choisis-le pour enregistrer'}</div>
+          {nouveau && !produit ? (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+                <div style={{ flex: 1, fontFamily: F, fontWeight: 900, fontSize: 15, color: TEXTE }}>{nouveau.nom}</div>
+                <button onClick={() => setNouveau(null)} style={{ background: 'none', border: 'none', fontFamily: F, fontWeight: 800, fontSize: 12, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }}>Changer</button>
+              </div>
+              <div style={{ fontFamily: F, fontSize: 12, fontWeight: 800, color: nouveau.rayon || nouveau.cherche ? GRIS : ORANGE, marginTop: 8 }}>
+                {nouveau.cherche ? 'Recherche du rayon…' : nouveau.rayon ? 'Rayon (touche pour changer)' : '👉 Dans quel rayon ?'}
+              </div>
+              <select aria-label="Rayon" value={nouveau.rayon?.id || ''} disabled={nouveau.cherche}
+                onChange={e => { const id = e.target.value; const r = (rayons || []).find(x => x.id === id); setNouveau(n => (n ? { ...n, rayon: r ? { id: r.id, nom: r.nom } : null } : n)); }}
+                style={{ width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '10px', border: '1.5px solid #ddd', borderRadius: 10, fontFamily: F, fontSize: 15, background: '#fff', color: TEXTE }}>
+                <option value="">Choisir le rayon…</option>
+                {nouveau.rayon && !(rayons || []).some(x => x.id === nouveau.rayon.id) && <option value={nouveau.rayon.id}>{nouveau.rayon.nom}</option>}
+                {rayonsParCategorie(rayons).map(g => (
+                  <optgroup key={g.categorie} label={g.categorie}>
+                    {g.rayons.map(r => <option key={r.id} value={r.id}>{r.nom}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              <div style={{ fontFamily: F, fontSize: 11, color: GRIS, marginTop: 6 }}>Ce produit sera ajouté au catalogue, vendu au poids.</div>
+            </>
+          ) : produit ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
               <div style={{ flex: 1, fontFamily: F, fontWeight: 900, fontSize: 15, color: TEXTE }}>{produit.nom}</div>
               <button onClick={() => { setProduit(null); setTerme(''); }} style={{ background: 'none', border: 'none', fontFamily: F, fontWeight: 800, fontSize: 12, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }}>Changer</button>
@@ -191,7 +232,13 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
                   👉 {r.nom}{r.formats ? <span style={{ fontWeight: 600, color: GRIS, fontSize: 12 }}> · {r.formats}</span> : null}
                 </button>
               ))}
-              {resultats && resultats.length === 0 && <div style={{ fontFamily: F, fontSize: 12, color: GRIS, marginTop: 6 }}>Aucun produit trouvé.</div>}
+              {resultats && resultats.length === 0 && <div style={{ fontFamily: F, fontSize: 12, color: GRIS, marginTop: 6 }}>{nomACreer ? 'Ce produit n\'est pas encore dans le catalogue.' : 'Aucun produit trouvé.'}</div>}
+              {resultats && nomACreer && (
+                <button onClick={commencerCreation}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 6, padding: '12px 12px', background: '#fff', border: `1.5px dashed ${BLEU}`, borderRadius: 10, fontFamily: F, fontWeight: 900, fontSize: 15, color: BLEU, cursor: 'pointer' }}>
+                  ＋ Créer « {nomACreer} »
+                </button>
+              )}
             </>
           )}
         </div>
@@ -224,8 +271,8 @@ export default function EtiquettePoidsSheet({ ligne, produitInitial = null, pese
         )}
         {message && <div style={{ fontFamily: F, fontSize: 13, fontWeight: 800, color: ORANGE, marginTop: 10 }}>{message}</div>}
 
-        <Bouton couleur={VERT} desactive={!verdict.ok || !produit || enCours} onClick={enregistrer}>
-          {enCours ? 'Enregistrement…' : (!produit && verdict.ok ? '👆 Choisis d\'abord le produit' : '✓ Enregistrer le prix au kilo')}
+        <Bouton couleur={VERT} desactive={!verdict.ok || enCours || !(produit || nouveau?.rayon)} onClick={enregistrer}>
+          {enCours ? 'Enregistrement…' : (verdict.ok && nouveau && !produit && !nouveau.rayon ? '👆 Choisis d\'abord le rayon' : (!produit && !nouveau && verdict.ok ? '👆 Choisis d\'abord le produit' : '✓ Enregistrer le prix au kilo'))}
         </Bouton>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 18, marginTop: 12 }}>
           <button onClick={() => refFichier.current?.click()} style={{ background: 'none', border: 'none', fontFamily: F, fontWeight: 800, fontSize: 13, color: BLEU, textDecoration: 'underline', cursor: 'pointer' }}>

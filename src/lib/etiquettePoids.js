@@ -150,3 +150,33 @@ export async function proposerProduits(chercher, libelleTicket, libelleEtiquette
   }
   return [];
 }
+
+// Chantier 313 (31/12/2026) — constat François : sole et langoustines, « Aucun
+// produit trouvé » et bouton gris, parce que la fiche n'existe pas. Nom de la
+// fiche à créer d'après ce qui est tapé (sinon l'étiquette, sinon le ticket) :
+// sans chiffre ni poids, une majuscule au début. null si rien d'utilisable.
+export function nomNouveauProduit(...textes) {
+  for (const texte of textes) {
+    const propre = String(texte ?? '')
+      .replace(/\d+([.,]\d+)?\s*(kg|g|gr|cl|ml|l)?\b/gi, ' ')
+      .replace(/[^\p{L}'’\- ]/gu, ' ')
+      .replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+    if ((propre.match(/\p{L}/gu) || []).length < 3) continue;
+    const bas = propre === propre.toUpperCase() ? propre.toLowerCase() : propre;
+    return bas.charAt(0).toUpperCase() + bas.slice(1);
+  }
+  return null;
+}
+
+// Rayons rangés par catégorie pour une liste déroulante :
+// [{ categorie, rayons: [{ id, nom }] }].
+export function rayonsParCategorie(rayons) {
+  const groupes = [];
+  for (const r of Array.isArray(rayons) ? rayons : []) {
+    if (!r?.id || !r?.nom) continue;
+    let g = groupes.find(x => x.categorie === (r.categorie || ''));
+    if (!g) { g = { categorie: r.categorie || '', rayons: [] }; groupes.push(g); }
+    g.rayons.push({ id: String(r.id), nom: String(r.nom) });
+  }
+  return groupes;
+}

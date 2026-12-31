@@ -409,4 +409,19 @@ export const depsEtiquettePoids = {
     if (error) throw error;
     return data;
   },
+  // Chantier 313 — le produit n'existe pas : rayon proposé par la fonction en
+  // ligne ranger-produit (seul le nom du produit part), liste des rayons, puis
+  // création de la fiche ET du prix en une fois par la base (tout ou rien).
+  async proposerRayon({ nom, libelleTicket }) {
+    const r = await depsScanLigne.rangerProduit({ off: { product_name: nom, product_name_fr: nom }, libelleTicket });
+    return r?.rayon?.id ? { id: String(r.rayon.id), nom: String(r.rayon.nom || '') } : null;
+  },
+  chargerRayons: () => depsScanLigne.chargerRayons(),
+  async enregistrerNouveau({ ligneId, nom, rayonId, poidsKg, prixKg }) {
+    const { data, error } = await supabase.rpc('creer_produit_et_prix_etiquette_poids', {
+      p_ligne_ticket_id: ligneId, p_nom: nom, p_sous_categorie_id: rayonId, p_poids_kg: poidsKg, p_prix_kg: prixKg,
+    });
+    if (error) throw error;
+    return data;
+  },
 };

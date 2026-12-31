@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   prixLigneTicket, lireNombre, prixConcorde, completerLecture, verifierEtiquette, depuisPrixKgTape,
-  ressembleAuPoids, proposerEtiquette, messageErreurBase, kilos, euros,
+  ressembleAuPoids, proposerEtiquette, messageErreurBase, kilos, euros, nomNouveauProduit, rayonsParCategorie,
 } from './etiquettePoids';
 import { messageRienReconnu } from './bilanFinCoursesCore';
 
@@ -100,5 +100,31 @@ describe('chantier 285 — produit proposé d\'après le ticket et l\'étiquette
     expect(await proposerProduits(chercher, 'BOUDIN BLANC FOIE GRAS 10%', null)).toEqual([{ id: 'p', nom: 'Boudins blancs' }]);
     expect(vus).toEqual(['boudin blanc', 'boudin']);
     expect(await proposerProduits(async () => [], 'XYZ', null)).toEqual([]);
+  });
+});
+
+describe('chantier 313 — créer le produit quand il n\'existe pas', () => {
+  it('nom de la fiche : ce qui est tapé, sans chiffre ni poids, une majuscule', () => {
+    expect(nomNouveauProduit('Filet de sole tropicale')).toBe('Filet de sole tropicale');
+    expect(nomNouveauProduit('  langoustines   cuites 276 g ')).toBe('Langoustines cuites');
+    expect(nomNouveauProduit('FILET DE SOLE TROPICALE CAISS')).toBe('Filet de sole tropicale caiss');
+    expect(nomNouveauProduit('Cœur de bœuf')).toBe('Cœur de bœuf');
+  });
+  it('rien d\'utilisable : on passe au texte suivant, puis null', () => {
+    expect(nomNouveauProduit('', 'ab', 'Entrecôte')).toBe('Entrecôte');
+    expect(nomNouveauProduit('12', null, undefined)).toBeNull();
+    expect(nomNouveauProduit()).toBeNull();
+  });
+  it('rayons groupés par catégorie, dans l\'ordre reçu', () => {
+    expect(rayonsParCategorie([
+      { id: 'a', nom: 'Poisson frais', categorie: 'Poissons' },
+      { id: 'b', nom: 'Fruits de mer', categorie: 'Poissons' },
+      { id: 'c', nom: 'Charcuterie', categorie: 'Viandes' },
+      { nom: 'sans id' },
+    ])).toEqual([
+      { categorie: 'Poissons', rayons: [{ id: 'a', nom: 'Poisson frais' }, { id: 'b', nom: 'Fruits de mer' }] },
+      { categorie: 'Viandes', rayons: [{ id: 'c', nom: 'Charcuterie' }] },
+    ]);
+    expect(rayonsParCategorie(null)).toEqual([]);
   });
 });
