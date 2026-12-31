@@ -19,7 +19,7 @@ import { nomComposeVariante, formatEtiquetteVariante } from "./lib/nomProduit";
 import { transcrireAudioListe, normaliserNomElement, comptesParNom, fusionnerParNom, demanderRapprochementListe, regrouperPourCaddie } from "./lib/microVocal";
 import { fusionnerPropositions, ficheARelierSeule } from "./lib/rapprochementIA";
 // Chantier « Courses » Lot 1 — session de courses figée (shadow estFrancois).
-import { emojiArticleListe, cleProduitsListe, varianteHabituelleParProduit, variantePourPhoto } from "./lib/iconeListe";
+import { emojiArticleListe, dessinDuRayon, cleProduitsListe, varianteHabituelleParProduit, variantePourPhoto } from "./lib/iconeListe";
 import { chargerRayonsProduits, construireArticlesSession, construireSessionCourses, grouperParRayon, calculerProgression, emojiRayon, appliquerEtatArticle, sauvegarderSessionSupabase, abandonnerSessionsActivesSupabase, chargerSessionActiveSupabase, choisirSessionLaPlusRecente, genererIdSession, ajouterNoteSession, supprimerNoteSession, cloreSession, idsCaddieASupprimer, articlesNonAchetesASupprimer, construireBilanCourses, doitRattacherTicketSession, chargerMarquesVariantes, calculerTotalPanier, articlesAAcheter, lignesARemettreDansListe, coursesARefermer, remplacerArticleSession, annulerRemplacementSession, changerVarianteArticleSession } from "./lib/sessionCoursesCore";
 import { articlesSessionEnItems } from "./lib/memePrixMeilleureNote";
 // Chantier 91 Lot 5 — rapprochement liste / cochés / ticket.
@@ -508,7 +508,7 @@ function guessCategory(name) {
   if (/\b(biere|vin|cidre|champagne|whisky|vodka|rhum)\b/.test(n)) return "Boissons alcoolisées";
   if (/\b(cola|jus|eau|sirop|cafe|the|limonade|soda|nectar|orangina|schweppes|boisson|infusion|kombucha|smoothie)\b/.test(n)) return "Boissons non alcoolisées";
   if (/\b(pomme|poire|banane|orange|tomate|carotte|salade|courgette|oignon|ail|poireau|celeri|brocoli|poivron|aubergine|concombre|champignon|fraise|framboise|raisin|peche|abricot|melon|citron|kiwi|mangue|ananas|pamplemousse|legume|fruit|epinard|chou|navet|fenouil|radis|betterave|pasteque)\b/.test(n)) return "Fruits et légumes";
-  if (/\b(saumon|thon|poisson|merlan|cabillaud|lieu|bar|dorade|sardine|maquereau|truite|crevette|moule|fruit de mer)\b/.test(n)) return "Poissons & fruits de mer";
+  if (/\b(saumon|thon|poisson|merlan|cabillaud|lieu|bar|dorade|sardine|maquereau|truite|crevette|moule|fruit de mer|langoustine|sole|gambas|crabe|tourteau|homard|huitre|bulot|coquille|saint jacques|calamar|seiche|poulpe|lotte|colin|anchois|hareng|raie|rouget|daurade|limande|haddock)s?\b/.test(n)) return "Poissons & fruits de mer";
   if (/\b(poulet|boeuf|porc|jambon|viande|steak|filet|escalope|dinde|lapin|agneau|canard|veau|lardons|chorizo|saucisse|merguez|andouille|rillettes|pate campagne)\b/.test(n)) return "Viandes & charcuterie";
   if (/surgel/.test(n)) return "Légumes surgelés";
   if (/\b(papier toilette|lessive|vaisselle|shampooing|shampoing|dentifrice|deodorant|savon|gel douche|rasoir|coton|essuie.tout|sac poubelle|nettoyant|desinfectant|lingette|brosse a dents|after.shave|mousse a raser)\b/.test(n)) return "Hygiène & Maison";
@@ -5464,7 +5464,7 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
                   )}
                   <VignetteTypeCatalogue groupe={g} lignesPrix={prixRecherche} items={items}
                     onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
-                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'recherche', emoji: pres.emoji })} emoji={pres.emoji} rayon={rayon} />
+                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'recherche', emoji: dessinDuRayon(r.sous_categories?.nom, pres.emoji) })} emoji={dessinDuRayon(r.sous_categories?.nom, pres.emoji)} rayon={rayon} />
                 </Fragment>
               );
             })}
@@ -5616,8 +5616,8 @@ function CatalogTab({ items, onAdd, onUpdate, onRemove, setTab, onDicter = null,
                 {groupesRayon.map(g => (
                   <VignetteTypeCatalogue key={g.cle} groupe={g} lignesPrix={prixRayon} items={items}
                     onAdd={addItem} onUpdate={onUpdate} onRemove={onRemove}
-                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'rayon', emoji: getCategoryPresentation(selectedCat || {}).emoji })}
-                    emoji={getCategoryPresentation(selectedCat || {}).emoji} rayon={null} />
+                    onOuvrir={()=>setTypeOuvert({ groupe: g, lignes: 'rayon', emoji: dessinDuRayon(g.base?.sous_categories?.nom, getCategoryPresentation(selectedCat || {}).emoji) })}
+                    emoji={dessinDuRayon(g.base?.sous_categories?.nom, getCategoryPresentation(selectedCat || {}).emoji)} rayon={null} />
                 ))}
               </div>
             </div>
@@ -5977,7 +5977,8 @@ function ListTab({ items, onAdd, onUpdate, onToggle, onRemove, setTab, favorites
   // visionneuse que la fiche produit ; seulement s'il y a une vraie photo).
   const [photoAgrandie, setPhotoAgrandie] = useState(null);
   const [ligneAPreciser, setLigneAPreciser] = useState(null); // Chantier 311
-  const cleRayonsListe = cleProduitsListe(items);
+  // Chantier 314 — aussi les rayons des paquets « déjà achetés » proposés sous une ligne.
+  const cleRayonsListe = cleProduitsListe([...items, ...Object.values(achatsParLigne || {}).flat()]);
   useEffect(() => {
     if (!cleRayonsListe) return;
     let annule = false;

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('./supabase', () => ({ supabase: {} }));
-import { emojiArticleListe, emojiCategorieDevinee, cleProduitsListe, auSingulier, varianteHabituelleParProduit, variantePourPhoto, EMOJI_PAR_DEFAUT } from './iconeListe';
+import { emojiArticleListe, emojiCategorieDevinee, cleProduitsListe, auSingulier, varianteHabituelleParProduit, variantePourPhoto, EMOJI_PAR_DEFAUT, dessinDuRayon, emojiMotPrecis } from './iconeListe';
 
 describe('Chantier 224 — icône de repli de « Ma liste »', () => {
   const rayons = new Map([[12, { categorie_slug: 'produits-laitiers-oeufs' }], [7, { categorie_slug: 'boissons-non-alcoolisees' }]]);
@@ -75,5 +75,23 @@ describe('Chantier 224 — icône de repli de « Ma liste »', () => {
     expect(variantePourPhoto({ produit_id: 'mayo' }, hab)).toBe('maille');
     expect(variantePourPhoto({ produit_id: 'ketchup' }, hab)).toBe(null);
     expect(variantePourPhoto({ product: 'truc' }, null)).toBe(null);
+  });
+});
+
+describe('chantier 314 — le même dessin dans la recherche et dans Ma liste', () => {
+  it('sous-rayon connu d\'abord, sinon le rayon, sinon le panier', () => {
+    expect(dessinDuRayon('Fruits de mer & coquillages', '🐟')).toBe('🦐');
+    expect(dessinDuRayon('Sous-rayon inconnu', '🐟')).toBe('🐟');
+    expect(dessinDuRayon(null, null)).toBe('🧺');
+  });
+  it('« Langoustines » tapé à la main : crevette, plus de panier', () => {
+    expect(emojiMotPrecis('Langoustines')).toBe('🦐');
+    expect(emojiMotPrecis('Huîtres n°3')).toBe('🦐');
+    expect(emojiMotPrecis('Console')).toBeNull();
+    expect(emojiArticleListe({ product: 'Langoustines' }, new Map(), () => null)).toBe('🦐');
+  });
+  it('paquet déjà acheté : le dessin de son sous-rayon', () => {
+    const rayons = new Map([['p1', { sous_categorie_nom: 'Fruits de mer & coquillages', categorie_slug: 'poissons-fruits-de-mer' }]]);
+    expect(emojiArticleListe({ product: 'Langoustine cuite', produit_id: 'p1' }, rayons, () => null)).toBe('🦐');
   });
 });

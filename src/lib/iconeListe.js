@@ -49,6 +49,21 @@ export function emojiSousCategorie(nom) {
   return EMOJI_SOUS_CATEGORIE[nom] || null;
 }
 
+// Chantier 314 (31/12/2026) — constat François sur ses langoustines : 🐟 dans
+// la recherche, 🧺 dans Ma liste. Un seul choix pour tous les écrans : le
+// dessin du sous-rayon quand on le connaît, sinon celui du rayon.
+export function dessinDuRayon(nomSousCategorie, emojiCategorie = null) {
+  return emojiSousCategorie(nomSousCategorie) || emojiCategorie || EMOJI_PAR_DEFAUT;
+}
+
+// Besoin tapé sans produit relié : coquillages et crustacés ont le même dessin
+// que leur sous-rayon « Fruits de mer & coquillages ».
+const MOTS_FRUITS_DE_MER = /\b(langoustine|crevette|gambas|crabe|tourteau|homard|huitre|moule|bulot|coquille|saint[ -]jacques|fruits? de mer)s?\b/;
+export function emojiMotPrecis(texte) {
+  const n = String(texte || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return MOTS_FRUITS_DE_MER.test(n) ? EMOJI_SOUS_CATEGORIE['Fruits de mer & coquillages'] : null;
+}
+
 export function emojiCategorieDevinee(nomCategorie) {
   return EMOJI_CATEGORIE_DEVINEE[nomCategorie] || null;
 }
@@ -69,6 +84,8 @@ export function auSingulier(texte) {
 export function emojiArticleListe(item, rayons, deviner = null) {
   const rayon = item?.produit_id != null && rayons?.get ? rayons.get(item.produit_id) : null;
   if (rayon) return emojiSousCategorie(rayon.sous_categorie_nom) || emojiRayon(rayon);
+  const precis = emojiMotPrecis(item?.product);
+  if (precis) return precis;
   if (deviner && item?.product) {
     const e = emojiCategorieDevinee(deviner(item.product)) || emojiCategorieDevinee(deviner(auSingulier(item.product)));
     if (e) return e;
