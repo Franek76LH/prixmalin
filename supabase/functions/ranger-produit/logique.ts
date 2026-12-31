@@ -18,7 +18,7 @@
 
 export const MODELE = "anthropic/claude-haiku-4.5";
 export const FOURNISSEUR = { order: ["anthropic"], allow_fallbacks: false };
-export const VERSION = "ranger-produit-3";
+export const VERSION = "ranger-produit-4";
 export const MAX_FICHES = 250;
 
 export type Rayon = { id: string; nom: string; categorie: string };
@@ -85,6 +85,7 @@ Réponds UNIQUEMENT en JSON : {"rayon": <numéro du rayon ou null>, "nom_generiq
 
 RÈGLES :
 - "rayon" : le numéro du rayon où un client chercherait ce produit. Si aucun rayon ne convient vraiment, ou si les informations ne permettent pas de savoir ce qu'est le produit : null. Ne force jamais un rayon approximatif.
+  - Si tu n'as qu'un NOM PROPRE (nom de cuvée, de gamme ou de marque, ex. "PETIT BOUCAN BLANC") sans catégorie ni dénomination, et qu'aucun mot ne dit ce qu'est le produit : rayon null, nom vide, certain false. Ne devine pas un type de produit (un vin n'est pas un champagne) à partir d'un nom propre.
 - "nom_generique" : le nom du TYPE de produit, comme sur l'étiquette d'un rayon. En français, 1 à 5 mots, première lettre en majuscule, sans point final.
   - JAMAIS de marque, de gamme ni de slogan ("La Laitière", "Fleury Michon", "8.6", "Le Petit Pot de", "et ses Légumes du Soleil").
   - JAMAIS de quantité ni de conditionnement ("350 g", "x36", "4 pots", "1,5 L").
@@ -193,6 +194,30 @@ export function pourcentageIncompatible(p: Produit, nomFiche: string): boolean {
   return pourcentages(nomFiche).some((x) => !lus.includes(x));
 }
 
+// Constat du 31/12 — « PETIT BOUCAN BLANC » (vin blanc à 6,99 €, fiche Open
+// Food Facts sans catégorie ni dénomination) rangé dans la fiche « Champagne »,
+// le modèle se disant certain. Garde sûre, sans modèle : quand RIEN ne décrit
+// le produit (ni catégorie, ni dénomination légale), on ne garde le rangement
+// que si le TYPE proposé se LIT dans ce qu'on a reçu (nom de l'emballage ou
+// texte du ticket, abréviations de caisse comprises : « CHO » pour chocolat).
+// Sinon on ne propose rien : le produit ira « À reclasser » et sera relu,
+// plutôt que de fausser les comparaisons d'une fiche existante.
+const sansAccent = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const mots = (s: string) => sansAccent(s).split(/[^a-z]+/).filter((m) => m.length >= 3);
+export function descriptionPauvre(p: Produit): boolean {
+  return p.categories.length === 0 && !p.nomGenerique;
+}
+export function typeLisible(nomGenerique: string, p: Produit): boolean {
+  const tete = mots(nomGenerique)[0];
+  if (!tete) return false;
+  return mots(`${p.nom} ${p.libelleTicket}`).some((m) => tete.startsWith(m) || m.startsWith(tete));
+}
+export function rangementSansPreuve(proposition: Proposition, p: Produit): boolean {
+  if (!descriptionPauvre(p)) return false;
+  if (!proposition.rayon && !proposition.nom_generique) return false;
+  return !proposition.nom_generique || !typeLisible(proposition.nom_generique, p);
+}
+
 type Journal = { log: (...a: unknown[]) => void; error: (...a: unknown[]) => void };
 
 // ── Le rangement complet ───────────────────────────────────────────────────
@@ -230,6 +255,13 @@ export async function rangerProduit({
     const rayons = (await acces.chargerRayons()) || [];
     if (rayons.length === 0) return proposition;
     proposition = interpreterRangement(await demander(consigneRangement(p, rayons), 200), p, rayons);
+    if (rangementSansPreuve(proposition, p)) {
+      journal.log("[ranger-produit] ok", JSON.stringify({
+        version: VERSION, ecarte: "type_non_lisible", rayon_propose: proposition.rayon?.nom ?? null,
+        nom_propose: proposition.nom_generique, marque: proposition.marque, duree_ms: Date.now() - debut,
+      }));
+      return { ...PROPOSITION_VIDE, marque: proposition.marque };
+    }
     if (proposition.rayon && proposition.nom_generique) {
       const fiches = ((await acces.chargerFiches(proposition.rayon.id)) || []).slice(0, MAX_FICHES);
       nbFiches = fiches.length;

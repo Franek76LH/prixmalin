@@ -151,3 +151,49 @@ describe('matière grasse (chantier 169)', () => {
     expect(cF(p('SH FB 5%'), 'Steak haché pur bœuf 5% MG', [{ id: 'f', nom: 'Steak haché pur bœuf 15% MG' }])).toMatch(/ne rejoint PAS "Steak haché pur bœuf 15% MG"/);
   });
 });
+
+// Constat du 31/12 — « PETIT BOUCAN BLANC » (vin blanc) rangé dans « Champagne ».
+import { descriptionPauvre, typeLisible, rangementSansPreuve, VERSION as V } from './logique.ts';
+describe('rien ne décrit le produit : le type proposé doit se lire (31/12)', () => {
+  const BOUCAN = { off: { product_name: 'PETIT BOUCAN BLANC', product_name_fr: 'PETIT BOUCAN BLANC', brands: 'Vitori', quantity: '75 cl' }, libelle_ticket: '6 PETIT BOUCAN BLC' };
+  const RAY = [{ id: 'sc-champ', nom: 'Champagnes & effervescents', categorie: 'Boissons alcoolisées' }, { id: 'sc-huiles', nom: 'Huiles, vinaigres & assaisonnements', categorie: 'Épicerie salée' }];
+  const acc = (fiches: { id: string; nom: string }[] = []) => ({ chargerRayons: vi.fn(async () => RAY), chargerFiches: vi.fn(async () => fiches) });
+
+  it('Petit Boucan : « Champagne blanc » ne se lit nulle part → rien n\'est proposé, la fiche Champagne n\'est pas rejointe', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(reponse({ rayon: 1, nom_generique: 'Champagne blanc', marque: 'Petit Boucan', certain: true }));
+    const a = acc([{ id: 'p-champ', nom: 'Champagne' }]);
+    const j = journal();
+    const r = await rangerProduit({ corps: BOUCAN, apiKey: 'k', fetchFn: fetchFn as unknown as typeof fetch, acces: a, journal: j });
+    expect(r).toEqual({ rayon: null, nom_generique: null, produit: null, marque: 'Petit Boucan', certain: false });
+    expect(a.chargerFiches).not.toHaveBeenCalled();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(j.log.mock.calls[0][1]).toContain('"ecarte":"type_non_lisible"');
+    expect(j.log.mock.calls[0][1]).toContain(V);
+  });
+  it('vinaigre sans catégorie : « VINAIGRE » se lit sur le ticket → rangement gardé', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(reponse({ rayon: 2, nom_generique: 'Vinaigre de vin rouge', marque: 'Carrefour', certain: true }));
+    const r = await rangerProduit({ corps: { off: { product_name: 'Carrefour 75cl', brands: 'Carrefour' }, libelle_ticket: '4 75CL VINAIGRE VIN' }, apiKey: 'k', fetchFn: fetchFn as unknown as typeof fetch, acces: acc(), journal: journal() });
+    expect(r.rayon?.id).toBe('sc-huiles');
+    expect(r.nom_generique).toBe('Vinaigre de vin rouge');
+    expect(r.certain).toBe(true);
+  });
+  it('dès qu\'une catégorie ou une dénomination décrit le produit, la garde ne s\'applique pas', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(reponse({ rayon: 1, nom_generique: 'Champagne', marque: 'De Castellane', certain: true }));
+    const r = await rangerProduit({ corps: { off: { product_name: 'Brut', brands: 'De Castellane', categories_tags: ['en:champagnes'] }, libelle_ticket: '6 75CL CH.BR.DE CAST' }, apiKey: 'k', fetchFn: fetchFn as unknown as typeof fetch, acces: acc([{ id: 'p-champ', nom: 'Champagne' }]), journal: journal() });
+    expect(r.produit).toEqual({ id: 'p-champ', nom: 'Champagne' });
+  });
+  it('les briques : description pauvre, type lisible (abréviations de caisse comprises)', () => {
+    const p = (nom: string, libelleTicket: string, categories: string[] = [], nomGenerique = '') => ({ nom, nomGenerique, marques: '', quantite: '', categories, libelleTicket });
+    expect(descriptionPauvre(p('X', 'Y'))).toBe(true);
+    expect(descriptionPauvre(p('X', 'Y', ['en:wines']))).toBe(false);
+    expect(descriptionPauvre(p('X', 'Y', [], 'Vin blanc'))).toBe(false);
+    expect(typeLisible('Chocolat au lait', p('', '4 4X100G TAB CHO LT'))).toBe(true);
+    expect(typeLisible('Bière', p('Biere blonde 8.6', ''))).toBe(true);
+    expect(typeLisible('Champagne blanc', p('PETIT BOUCAN BLANC', '6 PETIT BOUCAN BLC'))).toBe(false);
+    expect(typeLisible('Vin blanc', p('PETIT BOUCAN BLANC', '6 PETIT BOUCAN BLC'))).toBe(false);
+    expect(typeLisible('', p('X', 'Y'))).toBe(false);
+    const vide = { rayon: null, nom_generique: null, produit: null, marque: null, certain: false };
+    expect(rangementSansPreuve(vide, p('PETIT BOUCAN', ''))).toBe(false);
+    expect(rangementSansPreuve({ ...vide, rayon: { id: 'a', nom: 'A' } }, p('PETIT BOUCAN', ''))).toBe(true);
+  });
+});
