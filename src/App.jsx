@@ -76,6 +76,7 @@ import { ecranRetour, noterOrigine, ecranCourses, ouvrirSurCourses, lireEtatHist
 import ListeCourses from "./components/v2/ListeCourses";
 // Chantier 126 — produits de la liste en texte libre : fiches proposées.
 import ProduitsARelier from "./components/v2/ProduitsARelier";
+import { messageSansPrix } from "./lib/messageSansPrix";
 import MesTickets from "./components/v2/MesTickets";
 import { chargerEconomiesTickets, associerAuxArchives } from "./lib/economiesTicketsCore";
 import PageDeGarde from "./components/v2/PageDeGarde";
@@ -7248,6 +7249,8 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
   const mapsUrlAffiche      = bestAffiche ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQueryAffichee)}` : '#';
   const missingGlobalAffiche = utiliserCore ? (coreAdapte?.missingGlobal ?? []) : missingGlobal;
   const sansPrixHorsPropositions = missingGlobalAffiche.filter(item => !liaisonsProposees?.[item.id]?.length);
+  // Chantier 317 — même compte que le cadre bleu « à préciser » (ProduitsARelier).
+  const msgSansPrix = messageSansPrix(items.filter(i => liaisonsProposees?.[i.id]?.length).length);
   // Chantier 122 — verdict honnête (aucun gagnant sous la moitié de la liste ;
   // économie sur produits communs seulement). Calcul pur et léger, pas un
   // hook : on est après le early return items.length===0.
@@ -7511,9 +7514,9 @@ function CompareTab({ items, nbDejaPris = 0, priceDB, onValidate, setTab, search
       {/* Aucun prix */}
       {rankedAffiche.length===0 && !categorieVideEnZone && (
         <div style={{ background:C.orangeLight, borderRadius:14, padding:"24px 20px", textAlign:"center", border:`2px dashed ${C.orange}` }}>
-          <div style={{ fontSize:40, marginBottom:10 }}>💰</div>
-          <div style={{ fontFamily:F, fontWeight:900, fontSize:15, color:C.orange, marginBottom:6 }}>Aucun prix correspondant</div>
-          <div style={{ fontFamily:F, fontSize:13, color:C.textLight }}>Pas encore de prix relevé pour ta liste dans ta zone. Scanne ton prochain ticket : ses prix serviront à toute la communauté.</div>
+          <div style={{ fontSize:40, marginBottom:10 }}>{msgSansPrix.icone}</div>
+          <div style={{ fontFamily:F, fontWeight:900, fontSize:15, color:C.orange, marginBottom:6 }}>{msgSansPrix.titre}</div>
+          <div style={{ fontFamily:F, fontSize:13, color:C.textLight }}>{msgSansPrix.texte}</div>
           {/* Chantier 218 — l'autre catégorie a des prix : on y mène en un appui. */}
           {utiliserCore && autreAvecPrix && autreAvecPrix.categorie !== categorieMagasin && (
             <button onClick={()=>setCategorieMagasin?.(autreAvecPrix.categorie)} style={{ marginTop:14, padding:"11px 16px", border:"none", borderRadius:12, background:C.blue, color:"#fff", fontFamily:F, fontWeight:800, fontSize:13.5, cursor:"pointer" }}>
